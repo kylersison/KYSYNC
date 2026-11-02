@@ -93,6 +93,14 @@
               <input id="volume" class="volume-slider" type="range" min="0" max="100" step="1" />
             </section>
 
+            <section>
+              <h2>Hit flashes</h2>
+              <div id="flash-toggle" class="seg two">
+                <button data-flash="on">On</button>
+                <button data-flash="off">Off</button>
+              </div>
+            </section>
+
             <button id="play" class="primary">Play</button>
             <p class="keys" data-for-mode="drum"><kbd>D</kbd><kbd>K</kbd> rim (ka) &nbsp;·&nbsp; <kbd>F</kbd><kbd>J</kbd> center (don) &nbsp;·&nbsp; <kbd>Esc</kbd> pause &nbsp;·&nbsp; <kbd>R</kbd> restart</p>
             <p class="keys" data-for-mode="highway"><kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd> hit &nbsp;·&nbsp; <kbd>Esc</kbd> pause &nbsp;·&nbsp; <kbd>R</kbd> restart</p>
@@ -168,6 +176,7 @@
     <div id="results" class="overlay hidden">
       <div class="panel">
         <div class="grade" id="r-grade">S</div>
+        <p id="r-badge" class="badge hidden"></p>
         <p id="r-title" class="tagline"></p>
         <div class="score" id="r-score">0</div>
         <p id="r-best" class="hint center"></p>

@@ -69,6 +69,8 @@ export class DrumRenderer extends Renderer {
     const now = performance.now();
     const frameDt = Math.min(0.1, (now - this.lastFrame) / 1000);
     this.lastFrame = now;
+    this.hud.consume(judge, frameDt);
+    this.flashes.consume(judge, frameDt);
     if (judge) this.consumeEvents(judge.events);
 
     g.drawImage(this.paper, 0, 0, this.w, this.h);
@@ -94,6 +96,10 @@ export class DrumRenderer extends Renderer {
       g.lineWidth = line.bar ? 1.5 : 1;
       g.beginPath(); g.moveTo(x, top + 4); g.lineTo(x, bot - 4); g.stroke();
     }
+
+    // Flash light goes under the target and notes so they stay crisp
+    const fx = this._flashGeometry();
+    this.flashes.drawUnder(g, fx);
 
     // Target circle
     g.strokeStyle = alpha(THEME.ink, 0.55);
@@ -141,6 +147,7 @@ export class DrumRenderer extends Renderer {
     }
     this.bursts = this.bursts.filter((b) => b.age < 0.35);
 
+    this.flashes.drawOver(g, fx);
     this._drawDrumPanel(keysDown, judge);
 
     // Judgement popups above the target
@@ -171,6 +178,30 @@ export class DrumRenderer extends Renderer {
     if (judge) this._drawHud(judge, t, duration, title, difficulty);
 
     drawCountdown(g, state, (this.w + this.panelW) / 2, this.laneY + this.laneH * 1.6, this.h);
+  }
+
+  /** Where flashes go in drum mode: light streaks along the lane from the target. */
+  _flashGeometry() {
+    const top = this.laneY - this.laneH / 2;
+    const target = { x: this.hitX, y: this.laneY, s: 1 };
+    return {
+      unit: this.laneH * 0.8,
+      squash: 1,
+      textAt: { x: (this.hitX + this.w) / 2, y: top - 40 },
+      point: () => target,
+      allPoints: () => [{ ...target, s: 1.3 }],
+      spread: (s) => ({ x: this.hitX + s.u * (this.w - this.hitX) * 0.8, y: this.laneY }),
+      beam: (g, lane, a, color) => {
+        const wide = lane === 'all';
+        const x0 = this.panelW, x1 = wide ? this.w : this.hitX + (this.w - this.hitX) * 0.55;
+        const grad = g.createLinearGradient(this.hitX, 0, x1, 0);
+        grad.addColorStop(0, `rgba(255, 244, 200, ${a})`);
+        grad.addColorStop(0.2, alpha(color, a * 0.8));
+        grad.addColorStop(1, alpha(color, 0));
+        g.fillStyle = grad;
+        g.fillRect(x0, top, x1 - x0, this.laneH);
+      },
+    };
   }
 
   // A drum note: a dyed disc on a darker base with a paper ring, like a keycap seen from above
@@ -284,14 +315,14 @@ export class DrumRenderer extends Renderer {
   _drawHud(judge, t, duration, title, difficulty) {
     const g = this.g;
     const pad = 24;
-    g.textAlign = 'left';
-    g.fillStyle = THEME.ink;
-    g.font = `700 34px ${THEME.fontDisplay}`;
-    g.fillText(Math.floor(judge.score).toLocaleString(), pad, pad + 30);
-    g.font = `500 15px ${THEME.font}`;
-    g.fillStyle = THEME.inkSoft;
-    const mult = judge.multiplier;
-    g.fillText(`${(judge.accuracy * 100).toFixed(1)}%   ×${mult}`, pad, pad + 54);
+    this.hud.drawScore(g, pad, pad, judge);
+
+    // Hit registration under the lane: timing meter below the target (notes come from the
+    // right, so early is on the right), judgement tally on the far side
+    const bot = this.laneY + this.laneH / 2;
+    const len = Math.min(240, this.hitX * 1.3);
+    this.hud.drawTiming(g, this.hitX, bot + 72, len, { earlySide: 'right' });
+    if (this.w > 700) this.hud.drawTally(g, this.w - pad, bot + 38, 'right', judge.counts);
 
     g.textAlign = 'right';
     g.fillStyle = THEME.ink;

@@ -15,15 +15,15 @@ import {
 import { decimate, yin, predominantPitch, lanesFromPitch } from './pitch.js';
 
 /** Bump when instrument charting changes, so saved songs get re-charted. */
-export const INSTRUMENT_CHART_VERSION = 1;
+export const INSTRUMENT_CHART_VERSION = 2;
 
 export const INSTRUMENT_ORDER = ['drums', 'bass', 'guitar', 'piano', 'other', 'vocals'];
 
 const PITCHED = {
   //          subdivisions, notes per active beat, min gap (beats), 8th/16th weights, hold min (beats)
-  easy:   { subs: [0],          perBeat: 0.35, gap: 1.75, w8: 0,    w16: 0,    hold: 1.5 },
-  medium: { subs: [0, 2],       perBeat: 0.6,  gap: 0.9,  w8: 0.5,  w16: 0,    hold: 1 },
-  hard:   { subs: [0, 2],       perBeat: 0.95, gap: 0.5,  w8: 0.75, w16: 0,    hold: 1 },
+  easy:   { subs: [0],          perBeat: 0.35, gap: 1.75, w8: 0,    w16: 0,    hold: 1 },
+  medium: { subs: [0, 2],       perBeat: 0.6,  gap: 0.9,  w8: 0.5,  w16: 0,    hold: 0.75 },
+  hard:   { subs: [0, 2],       perBeat: 0.95, gap: 0.5,  w8: 0.75, w16: 0,    hold: 0.75 },
   expert: { subs: [0, 1, 2, 3], perBeat: 1.4,  gap: 0.25, w8: 0.85, w16: 0.55, hold: 0.75 },
 };
 
@@ -151,7 +151,7 @@ export function chartPitched(name, x, rate, flux, beats, refLevel) {
     const nextOnset = onsets.find((o) => o > t + 0.05) ?? Infinity;
     const end = Math.min(level.length, fi(Math.min(limit, nextOnset, t + 8 * beatLen)));
     let f = f0 + 3;
-    while (f < end && level[f] > 0.4 * peak) f++;
+    while (f < end && level[f] > 0.3 * peak) f++;
     return Math.max(0, flux.t0 + f * flux.hopSec - t);
   };
 

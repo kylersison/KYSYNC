@@ -14,6 +14,8 @@ import { DrumJudge } from './drumJudge.js';
 import { DrumRenderer } from './drumRenderer.js';
 import { Calibration } from './calibration.js';
 import { INSTRUMENTS, instrumentLabel } from './chart.js';
+import { gradeOf, badgeOf } from './grading.js';
+import { chartLevel, describeLevel } from './rating.js';
 
 const store = {
   get(key, fallback) {
@@ -57,16 +59,9 @@ function previewJudge(mode, t, look) {
   }
   return {
     notes, activeHolds: new Set(), events: [],
-    score: 123456, accuracy: 0.974, combo: 42, multiplier: 4, counts: {},
+    score: 123456, accuracy: 0.974, combo: 42, multiplier: 4,
+    counts: { perfect: 312, great: 41, good: 6, miss: 3 },
   };
-}
-
-function gradeLetter(acc) {
-  if (acc >= 0.97) return 'S';
-  if (acc >= 0.92) return 'A';
-  if (acc >= 0.85) return 'B';
-  if (acc >= 0.75) return 'C';
-  return 'D';
 }
 
 export class Game {
@@ -82,6 +77,8 @@ export class Game {
       speed: store.get('speed', 1.5),
       offsetMs: store.get('offsetMs', 0),
       volume: store.get('volume', 80),
+      // milestone light flashes; off by default for people who asked their OS for less motion
+      flashes: store.get('flashes', !matchMedia?.('(prefers-reduced-motion: reduce)').matches),
     };
     this.engine.setVolume(this.settings.volume / 100);
     this.state = 'menu';
@@ -146,6 +143,18 @@ export class Game {
   notesFor(song, mode = this.settings.mode, diff = this.settings.difficulty, inst = this.instrumentFor(song)) {
     const part = inst === 'mix' ? song.chart : song.chart.instruments[inst];
     return mode === 'drum' ? part.drum[diff] : part.difficulties[diff];
+  }
+
+  /** Level 1–10 of a chart, from its note density and rhythm (cached per chart). */
+  levelFor(song, mode = this.settings.mode, diff = this.settings.difficulty, inst = this.instrumentFor(song)) {
+    const notes = this.notesFor(song, mode, diff, inst);
+    this._levels ??= new WeakMap();
+    let r = this._levels.get(notes);
+    if (!r) {
+      r = chartLevel(notes, song.chart);
+      this._levels.set(notes, r);
+    }
+    return r;
   }
 
   _bestKey(song, mode, diff, inst) {
@@ -290,8 +299,14 @@ export class Game {
     if (score > prevBest) store.set(key, score);
 
     const instName = inst === 'mix' ? '' : ` · ${instrumentLabel(inst, this.instrumentsOf(this.song)).toLowerCase()}`;
-    $('#r-grade').textContent = gradeLetter(j.accuracy);
-    $('#r-title').textContent = `${this.song.chart.title} · ${this.playMode}${instName} · ${this.settings.difficulty}`;
+    const grade = gradeOf(j);
+    const badge = badgeOf(j);
+    const level = this.levelFor(this.song, this.playMode, this.settings.difficulty, inst);
+    $('#r-grade').textContent = grade;
+    $('#r-grade').dataset.grade = grade;
+    $('#r-badge').textContent = badge;
+    show($('#r-badge'), !!badge);
+    $('#r-title').textContent = `${this.song.chart.title} · ${this.playMode}${instName} · ${this.settings.difficulty} · Lv ${level.stars}`;
     $('#r-score').textContent = score.toLocaleString();
     $('#r-best').textContent = score > prevBest ? 'New best!' : `Best ${prevBest.toLocaleString()}`;
     $('#r-acc').textContent = `${(j.accuracy * 100).toFixed(1)}%`;
@@ -508,6 +523,14 @@ export class Game {
       });
     }
 
+    for (const b of document.querySelectorAll('#flash-toggle button')) {
+      b.addEventListener('click', () => {
+        this.settings.flashes = b.dataset.flash === 'on';
+        store.set('flashes', this.settings.flashes);
+        this._renderSettings();
+      });
+    }
+
     for (const [id, delta] of [['#offset-down', -5], ['#offset-up', 5]]) {
       $(id).addEventListener('click', () => {
         this.settings.offsetMs += delta;
@@ -528,7 +551,8 @@ export class Game {
     const diffs = $('#diffs');
     for (const d of DIFFICULTY_ORDER) {
       const b = document.createElement('button');
-      b.textContent = d;
+      b.innerHTML = '<span class="diff-name"></span><span class="lv"></span>';
+      b.querySelector('.diff-name').textContent = d;
       b.dataset.diff = d;
       b.addEventListener('click', () => {
         this.settings.difficulty = d;
@@ -547,6 +571,10 @@ export class Game {
     $('#offset-label').textContent = `${s.offsetMs > 0 ? '+' : ''}${s.offsetMs} ms`;
     for (const el of document.querySelectorAll('.volume-slider')) el.value = s.volume;
     for (const el of document.querySelectorAll('.volume-label')) el.textContent = `${s.volume}%`;
+    for (const b of document.querySelectorAll('#flash-toggle button')) {
+      b.classList.toggle('active', (b.dataset.flash === 'on') === s.flashes);
+    }
+    for (const r of Object.values(this.renderers)) r.flashes.enabled = s.flashes;
     for (const b of document.querySelectorAll('#diffs button')) {
       b.classList.toggle('active', b.dataset.diff === s.difficulty);
     }
@@ -592,6 +620,7 @@ export class Game {
       const inst = this.instrumentFor(song);
       const notes = this.notesFor(song, this.settings.mode, this.settings.difficulty, inst).length;
       const best = store.get(this._bestKey(song, this.settings.mode, this.settings.difficulty, inst), 0);
+      const level = this.levelFor(song, this.settings.mode, this.settings.difficulty, inst);
       const parts = this.instrumentsOf(song).length;
       b.innerHTML = `
         <span class="song-title"></span>
@@ -611,7 +640,7 @@ export class Game {
       b.querySelector('.song-title').textContent = song.chart.title;
       const instText = inst === 'mix' ? '' : ` · ${instrumentLabel(inst, this.instrumentsOf(song))}`;
       b.querySelector('.song-meta').textContent =
-        `${song.chart.artist} · ${Math.round(song.chart.bpm)} BPM${instText} · ${notes} notes${best ? ` · best ${best.toLocaleString()}` : ''}`;
+        `${song.chart.artist} · ${Math.round(song.chart.bpm)} BPM${instText} · Lv ${level.stars} · ${notes} notes${best ? ` · best ${best.toLocaleString()}` : ''}`;
       if (parts) {
         const tag = document.createElement('span');
         tag.className = 'song-tag';
@@ -632,5 +661,22 @@ export class Game {
       list.appendChild(b);
     }
     this._renderInstruments();
+    this._renderLevels();
+  }
+
+  /** Level of each difficulty for the selected song, under the difficulty buttons. */
+  _renderLevels() {
+    const song = this.selected;
+    for (const b of document.querySelectorAll('#diffs button')) {
+      const lv = b.querySelector('.lv');
+      if (!song) { lv.textContent = ''; b.title = ''; continue; }
+      try {
+        const r = this.levelFor(song, this.settings.mode, b.dataset.diff);
+        lv.textContent = `Lv ${r.stars}`;
+        b.title = describeLevel(r);
+      } catch {
+        lv.textContent = '';
+      }
+    }
   }
 }

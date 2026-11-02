@@ -202,6 +202,10 @@ button.small:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(var(-
 }
 
 .seg.two { grid-template-columns: repeat(2, 1fr); }
+#diffs button { display: flex; flex-direction: column; align-items: center; gap: 1px; line-height: 1.15; }
+#diffs .lv { font-size: 11px; font-weight: 500; color: var(--ink-soft); text-transform: none; }
+#diffs .lv:empty { display: none; }
+#diffs button.active .lv { color: inherit; opacity: 0.8; }
 
 .add-song { display: flex; align-items: center; gap: 12px; margin-top: 4px; cursor: pointer; }
 .add-btn {
@@ -288,6 +292,20 @@ kbd {
   font-weight: 800;
   line-height: 1;
   color: var(--forest);
+}
+.grade[data-grade="SS"] { color: var(--gold); letter-spacing: -0.04em; }
+.grade[data-grade="C"], .grade[data-grade="D"] { color: var(--ink-soft); }
+.badge {
+  width: max-content;
+  margin: 6px auto 2px;
+  padding: 2px 12px;
+  border: 1.5px solid var(--vermilion);
+  border-radius: 999px;
+  color: var(--vermilion);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 #results .tagline { text-align: center; margin-bottom: 8px; }
 .score { text-align: center; font-family: var(--font-display); font-size: 40px; font-weight: 700; }

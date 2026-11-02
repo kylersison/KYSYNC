@@ -12,7 +12,7 @@
 // Assumes a steady tempo, which fits most studio-recorded pop, rock, EDM and J-pop.
 
 /** Bump when the charting changes, so saved songs get re-charted automatically. */
-export const CHART_VERSION = 2;
+export const CHART_VERSION = 3;
 
 const TARGET_RATE = 22050;
 const N = 1024;   // FFT size (~46 ms)
@@ -289,12 +289,85 @@ export function trackBeats(flux, bpm) {
 
 const DIFFS = {
   //          allowed subdivisions (0 = on the beat, 2 = 8th, 1/3 = 16ths), notes per beat,
-  //          min gap in beats, weights for 8ths / 16ths, big notes allowed
-  easy:   { subs: [0],          perBeat: 0.38, gap: 1.75, w8: 0,    w16: 0,   big: false },
-  medium: { subs: [0, 2],       perBeat: 0.65, gap: 0.9,  w8: 0.45, w16: 0,   big: true },
-  hard:   { subs: [0, 2],       perBeat: 1.0,  gap: 0.5,  w8: 0.7,  w16: 0,   big: true },
-  expert: { subs: [0, 1, 2, 3], perBeat: 1.45, gap: 0.25, w8: 0.8,  w16: 0.5, big: true },
+  //          min gap in beats, weights for 8ths / 16ths, big notes allowed,
+  //          shortest gap (beats) after a note that can turn it into a hold
+  easy:   { subs: [0],          perBeat: 0.38, gap: 1.75, w8: 0,    w16: 0,   big: false, hold: 2 },
+  medium: { subs: [0, 2],       perBeat: 0.65, gap: 0.9,  w8: 0.45, w16: 0,   big: true,  hold: 1.5 },
+  hard:   { subs: [0, 2],       perBeat: 1.0,  gap: 0.5,  w8: 0.7,  w16: 0,   big: true,  hold: 1.25 },
+  expert: { subs: [0, 1, 2, 3], perBeat: 1.45, gap: 0.25, w8: 0.8,  w16: 0.5, big: true,  hold: 1 },
 };
+
+// At most this share of a highway chart's notes become holds.
+const MAX_HOLD_SHARE = 0.45;
+
+/**
+ * Turn picked notes into holds where the music rings (highway only). A note becomes a hold
+ * when the sound keeps going after it (loudness stays up, nothing strong hits) for at
+ * least cfg.hold beats. Weak notes that were only picked to fill the quota inside that
+ * stretch are folded into the hold. Holds end on an 8th, leaving at least half a beat to
+ * get your finger back for the next note. Returns the notes that remain, each with `hold`
+ * (seconds, 0 for a tap).
+ */
+export function addHolds(notes, slots, flux, beatLen, cfg) {
+  const out = notes.map((n) => ({ ...n, hold: 0 }));
+  if (!cfg.hold || notes.length < 2) return out;
+  const { level, t0, hopSec } = flux;
+  const fi = (t) => Math.max(0, Math.min(level.length - 1, Math.round((t - t0) / hopSec)));
+  const eighth = beatLen / 2;
+  const weak = (m, n) => m.strength < Math.min(0.45, 0.4 * n.strength);
+
+  const cands = [];
+  for (let i = 0; i < notes.length; i++) {
+    const n = notes[i];
+    let j = i + 1;
+    while (j < notes.length && notes[j].time - n.time < 4 * beatLen && weak(notes[j], n)) j++;
+    const next = j < notes.length ? notes[j].time : n.time + 4 * beatLen + eighth;
+    if (next - n.time < cfg.hold * beatLen * 0.97) continue;
+    const room = Math.min(next - n.time - Math.max(eighth, 0.15), 4 * beatLen);
+    const len = Math.floor((room + 1e-6) / eighth) * eighth;
+    if (len < beatLen * 0.9) continue;
+
+    // Does the sound keep ringing? Compare loudness through the hold with the attack.
+    const f0 = fi(n.time), f1 = fi(n.time + len);
+    let peak = 0;
+    for (let f = f0; f <= f0 + 3; f++) peak = Math.max(peak, level[f] || 0);
+    if (!(peak > 0) || f1 - f0 < 4) continue;
+    const body = Array.from(level.subarray(f0 + 2, f1)).sort((a, b) => a - b);
+    const low = body[Math.floor(body.length * 0.2)];
+    const mean = body.reduce((a, b) => a + b, 0) / body.length;
+    if (mean < 0.55 * peak || low < 0.3 * peak) continue;
+
+    // Nothing strong hitting inside the hold (that would be a run of taps instead).
+    let busy = 0;
+    for (const sl of slots) {
+      if (sl.time <= n.time + 0.03) continue;
+      if (sl.time >= n.time + len) break;
+      busy = Math.max(busy, sl.strength);
+    }
+    if (busy > Math.max(0.9, 0.85 * n.strength)) continue;
+
+    cands.push({ i, j, len, ring: mean / peak - busy * 0.3 });
+  }
+
+  // Best-ringing first, up to a share of the chart; a hold can't swallow another's head.
+  cands.sort((a, b) => b.ring - a.ring);
+  const keep = Math.ceil(notes.length * MAX_HOLD_SHARE);
+  const gone = new Array(notes.length).fill(false);
+  const head = new Array(notes.length).fill(false);
+  let made = 0;
+  for (const c of cands) {
+    if (made >= keep) break;
+    if (gone[c.i]) continue;
+    let clash = false;
+    for (let k = c.i + 1; k < c.j; k++) if (head[k]) clash = true;
+    if (clash) continue;
+    out[c.i].hold = c.len;
+    head[c.i] = true;
+    for (let k = c.i + 1; k < c.j; k++) gone[k] = true;
+    made++;
+  }
+  return out.filter((_, k) => !gone[k]);
+}
 
 /** Every 16th-note position between tracked beats, with how strong the sound is there. */
 export function gridSlots(flux, beats) {
@@ -404,10 +477,11 @@ export function buildCharts(flux, beats) {
     const q = Array.from({ length: lanes - 1 }, (_, i) => cents[Math.floor(((i + 1) / lanes) * cents.length)] ?? 0);
     const laneOf = (c) => q.filter((x) => c > x).length + (lanes === 3 ? 1 : 0);
     const hw = [];
-    for (const n of notes) {
+    for (const n of addHolds(notes, slots, flux, beatLen, cfg)) {
       const lane = laneOf(n.centroid);
-      hw.push({ time: round3(n.time), lane, duration: 0 });
-      if (isBig(n) && name !== 'easy') hw.push({ time: round3(n.time), lane: lane <= 2 ? lane + 2 : lane - 2, duration: 0 });
+      hw.push({ time: round3(n.time), lane, duration: round3(n.hold) });
+      // big hits are chords; a held chord holds both keys
+      if (isBig(n) && name !== 'easy') hw.push({ time: round3(n.time), lane: lane <= 2 ? lane + 2 : lane - 2, duration: round3(n.hold) });
     }
     highway[name] = hw;
   }

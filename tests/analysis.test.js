@@ -107,3 +107,51 @@ test('beat tracker follows tempo drift; easy notes sit on the beat', () => {
   assert.ok(perBeat('easy') < 0.5, `easy ${perBeat('easy')}`);
   assert.ok(perBeat('easy') < perBeat('medium') && perBeat('medium') < perBeat('hard') && perBeat('hard') < perBeat('expert'));
 });
+
+// A pad that rings for most of each bar, with a soft snare tap on beat 4.
+function padSong({ bpm, seconds, rate = 44100 }) {
+  const out = new Float32Array(Math.floor(seconds * rate));
+  const beat = 60 / bpm;
+  const pads = [];
+  const freqs = [220, 196, 174.6, 246.9];
+  for (let bar = 0; (bar + 1) * 4 * beat < seconds - 0.5; bar++) {
+    const t = bar * 4 * beat;
+    pads.push(t);
+    const f = freqs[bar % 4];
+    const len = 3 * beat;
+    const s0 = Math.floor(t * rate);
+    for (let i = 0; i < len * rate && s0 + i < out.length; i++) {
+      const x = i / rate;
+      const env = Math.min(1, x / 0.005) * (0.55 + 0.45 * Math.exp(-x * 6)) * Math.min(1, (len - x) / 0.05);
+      let v = 0;
+      for (let h = 1; h <= 6; h++) v += Math.sin(2 * Math.PI * f * h * x) / h;
+      out[s0 + i] += 0.35 * env * v;
+    }
+    const s1 = Math.floor((t + 3 * beat) * rate);
+    let seed = bar + 3;
+    for (let i = 0; i < 0.15 * rate && s1 + i < out.length; i++) {
+      seed = (seed * 16807) % 2147483647;
+      out[s1 + i] += ((seed / 2147483647) * 2 - 1) * 0.5 * Math.exp(-(i / rate) * 30);
+    }
+  }
+  return { samples: out, pads, rate };
+}
+
+test('ringing notes become holds, drum hits do not', () => {
+  const bpm = 100;
+  const { samples, pads, rate } = padSong({ bpm, seconds: 30 });
+  const chart = normalizeChart(autoChart([samples], rate, { title: 'Pad' }));
+  const beat = 60 / bpm;
+  for (const diff of ['medium', 'hard', 'expert']) {
+    const hw = chart.difficulties[diff];
+    const padNotes = hw.filter((n) => pads.some((p) => Math.abs(p - n.time) < 0.04));
+    const held = padNotes.filter((n) => n.duration >= beat * 1.5);
+    assert.ok(held.length >= padNotes.length * 0.6, `${diff}: ${held.length}/${padNotes.length} pad notes held`);
+    assert.ok(hw.every((n) => n.duration < 3 * beat + 0.01), `${diff}: holds end before the next hit`);
+  }
+
+  const loop = drumLoop({ bpm: 124, offset: 0.37, seconds: 30 });
+  const drums = normalizeChart(autoChart([loop.samples], loop.rate, { title: 'Loop' })).difficulties.expert;
+  const holdShare = drums.filter((n) => n.duration > 0).length / drums.length;
+  assert.ok(holdShare < 0.1, `drum loop hold share ${holdShare}`);
+});

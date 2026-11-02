@@ -3,6 +3,8 @@
 
 import { LANE_COUNT, LANE_LABELS } from './constants.js';
 import { THEME, LANE_COLORS, GRADE_STYLE, makePaper, shade, roundRect, drawCountdown, drawMountains } from './theme.js';
+import { Hud } from './hud.js';
+import { Flashes } from './flashes.js';
 
 const FOCAL = 1;
 const Z_FAR = 3; // higher = steeper perspective
@@ -45,6 +47,8 @@ export class Renderer {
     this.g = canvas.getContext('2d');
     this.popups = [];
     this.flash = new Array(LANE_COUNT).fill(0);
+    this.hud = new Hud();
+    this.flashes = new Flashes();
     this.lastFrame = performance.now();
     this.resize();
     addEventListener('resize', () => this.resize());
@@ -108,6 +112,8 @@ export class Renderer {
     const now = performance.now();
     const frameDt = Math.min(0.1, (now - this.lastFrame) / 1000);
     this.lastFrame = now;
+    this.hud.consume(judge, frameDt);
+    this.flashes.consume(judge, frameDt);
     if (judge) this.consumeEvents(judge.events);
 
     // Paper background, with ink-wash mountains along the bottom
@@ -164,6 +170,10 @@ export class Renderer {
     g.lineWidth = 2.5;
     this._line(0, -1.02, 0, 1.02, look);
 
+    // Flash light goes under the keys and notes so they stay crisp
+    const fx = this._flashGeometry(look, bottom);
+    this.flashes.drawUnder(g, fx);
+
     for (let l = 0; l < LANE_COUNT; l++) this._drawTarget(l, keysDown[l], look);
 
     // Notes (far → near so near notes are on top)
@@ -200,6 +210,8 @@ export class Renderer {
       }
     }
 
+    this.flashes.drawOver(g, fx);
+
     // Judgement popups
     g.textAlign = 'center';
     for (const p of this.popups) {
@@ -217,6 +229,32 @@ export class Renderer {
 
     // Lead-in countdown, or the 3-2-1 after unpausing
     drawCountdown(g, state, this.cx, this.h * 0.42, this.h);
+  }
+
+  /** Where flashes go on the highway: lane light beams, hit points, milestone text. */
+  _flashGeometry(look, bottom) {
+    const point = (lane) => (lane == null || lane === 'all'
+      ? { x: this.cx, y: this.hitY, s: 1.4 }
+      : this.project(0, laneCenter(lane), look));
+    return {
+      unit: this.half * 0.35,
+      squash: 0.45,
+      textAt: { x: this.cx, y: this.horizonY + (this.hitY - this.horizonY) * 0.38 },
+      point,
+      allPoints: () => Array.from({ length: LANE_COUNT }, (_, l) => point(l)),
+      spread: (s) => ({ x: this.cx + (s.u * 2 - 1) * this.half * 0.9, y: this.hitY }),
+      beam: (g, lane, a, color) => {
+        const wide = lane == null || lane === 'all';
+        const x0 = wide ? -1 : laneEdge(lane), x1 = wide ? 1 : laneEdge(lane + 1);
+        this._quad(bottom, look * (wide ? 0.85 : 0.7), x0, x1, look);
+        const grad = g.createLinearGradient(0, this.hitY, 0, this.horizonY);
+        grad.addColorStop(0, alpha(color, a));
+        grad.addColorStop(0.15, `rgba(255, 244, 200, ${a * 0.9})`);
+        grad.addColorStop(1, alpha(color, 0));
+        g.fillStyle = grad;
+        g.fill();
+      },
+    };
   }
 
   // Lane targets are keycaps sitting on the hit line; pressing pushes them down.
@@ -293,16 +331,19 @@ export class Renderer {
   _drawHud(judge, t, duration, title, difficulty) {
     const g = this.g;
     const pad = 24;
-    g.textAlign = 'left';
-    g.fillStyle = THEME.ink;
-    g.font = `700 34px ${THEME.fontDisplay}`;
-    g.fillText(Math.floor(judge.score).toLocaleString(), pad, pad + 30);
-    g.font = `500 15px ${THEME.font}`;
-    g.fillStyle = THEME.inkSoft;
-    g.fillText(`${(judge.accuracy * 100).toFixed(1)}%`, pad, pad + 54);
+    this.hud.drawScore(g, pad, pad, judge);
 
     // Combo + multiplier, left of the hit line
     const left = this.cx - this.half - 16;
+
+    // Hit registration on the sides: judgement tally on the left, timing meter on the right
+    if (left > 150) this.hud.drawTally(g, left, this.hitY - 200, 'right', judge.counts);
+    const right = this.cx + this.half + 34;
+    const room = this.w - (this.sidePanel && this.w > 860 ? 592 : 0) - right;
+    if (room > 50) {
+      const len = Math.min(220, this.h * 0.3);
+      this.hud.drawTiming(g, right, this.hitY - len / 2 - 40, len, { vertical: true });
+    }
     g.textAlign = 'right';
     g.font = `700 ${judge.combo >= 10 ? 40 : 32}px ${THEME.fontDisplay}`;
     g.fillStyle = THEME.ink;

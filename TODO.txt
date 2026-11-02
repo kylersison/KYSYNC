@@ -1,5 +1,7 @@
 Add:
- - Timer after pause
- - Instrument splice + vocals
- - Visuals easier to read the difference in Taiko
- - 
+ - Dopamine flashes; not too much
+ - Have user able to see hit registration on the sides
+ - Streak bar/score
+ - Calculate grade better
+ - More long hold notes
+ - levels based on how many notes and beat complexity

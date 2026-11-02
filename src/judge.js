@@ -4,9 +4,10 @@
 // All times are in seconds on the song clock (0 = start of the audio file).
 
 import {
-  LANE_COUNT, WINDOWS, POINTS, ACCURACY_WEIGHT, SUSTAIN_POINTS_PER_SEC,
+  LANE_COUNT, WINDOWS, POINTS, SUSTAIN_POINTS_PER_SEC,
   HOLD_RELEASE_GRACE, COMBO_PER_MULT, MAX_MULT,
 } from './constants.js';
+import { accuracyOf } from './grading.js';
 
 export function gradeFor(absDelta) {
   if (absDelta <= WINDOWS.perfect) return 'perfect';
@@ -41,6 +42,8 @@ export class Judge {
     this.counts = { perfect: 0, great: 0, good: 0, miss: 0 };
     this.deltas = [];
     this.events = []; // drained by the renderer for popups / effects
+    this.holdsResolved = 0; // holds that are over (held, broken, or head missed)
+    this.holdKept = 0;      // sum of the fraction of each of those holds you held
 
     const last = this.notes[this.notes.length - 1];
     this.lastNoteEnd = last ? Math.max(...this.notes.map(n => n.time + n.duration)) : 0;
@@ -56,11 +59,12 @@ export class Judge {
   }
 
   get accuracy() {
-    const total = this.judged;
-    if (!total) return 1;
-    let sum = 0;
-    for (const k in this.counts) sum += this.counts[k] * ACCURACY_WEIGHT[k];
-    return sum / total;
+    return accuracyOf(this.counts, this.holdsResolved, this.holdKept);
+  }
+
+  _endHold(n, kept) {
+    this.holdsResolved++;
+    this.holdKept += Math.max(0, Math.min(1, kept));
   }
 
   get meanDeltaMs() {
@@ -87,6 +91,7 @@ export class Judge {
     n.result = 'miss';
     this.counts.miss++;
     this.combo = 0;
+    if (n.duration > 0) this._endHold(n, 0);
     this.events.push({ type: 'miss', lane: n.lane });
   }
 
@@ -106,6 +111,7 @@ export class Judge {
       if (t >= n.time + n.duration) {
         n.holdState = 'done';
         this.activeHolds.delete(n);
+        this._endHold(n, 1);
         this.events.push({ type: 'holdDone', lane: n.lane });
       }
     }
@@ -144,10 +150,12 @@ export class Judge {
       if (t < end - HOLD_RELEASE_GRACE) {
         this._scoreSustain(n, t);
         n.holdState = 'broken';
+        this._endHold(n, n.sustainScored / n.duration);
         this.events.push({ type: 'holdBreak', lane });
       } else {
         this._scoreSustain(n, end);
         n.holdState = 'done';
+        this._endHold(n, 1);
         this.events.push({ type: 'holdDone', lane });
       }
       this.activeHolds.delete(n);

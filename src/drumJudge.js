@@ -7,8 +7,9 @@
 // - Rolls: every hit during the roll scores; rolls never break combo.
 // Same public shape as Judge, so game.js can use either.
 
-import { WINDOWS, POINTS, ACCURACY_WEIGHT, COMBO_PER_MULT, MAX_MULT } from './constants.js';
+import { WINDOWS, POINTS, COMBO_PER_MULT, MAX_MULT } from './constants.js';
 import { gradeFor } from './judge.js';
+import { accuracyOf } from './grading.js';
 
 export const DRUM_KEYS = [
   { kind: 'ka', side: 'L' },  // D
@@ -52,6 +53,8 @@ export class DrumJudge {
     this.maxCombo = 0;
     this.counts = { perfect: 0, great: 0, good: 0, miss: 0 };
     this.rollHits = 0;
+    this.holdsResolved = 0; // no holds in drum mode; keeps the Judge interface
+    this.holdKept = 0;
     this.deltas = [];
     this.events = [];
     this.activeHolds = new Set(); // unused; keeps the Judge interface
@@ -69,11 +72,7 @@ export class DrumJudge {
   }
 
   get accuracy() {
-    const total = this.judged;
-    if (!total) return 1;
-    let sum = 0;
-    for (const k in this.counts) sum += this.counts[k] * ACCURACY_WEIGHT[k];
-    return sum / total;
+    return accuracyOf(this.counts);
   }
 
   get meanDeltaMs() {
@@ -81,11 +80,11 @@ export class DrumJudge {
     return (this.deltas.reduce((a, b) => a + b, 0) / this.deltas.length) * 1000;
   }
 
-  _miss(n) {
+  _miss(n, wrong = false) {
     n.result = 'miss';
     this.counts.miss++;
     this.combo = 0;
-    this.events.push({ type: 'miss', kind: n.kind });
+    this.events.push({ type: 'miss', kind: n.kind, wrong: !!wrong });
   }
 
   _advance(t) {
@@ -144,7 +143,7 @@ export class DrumJudge {
 
     this.cursor++;
     if (n.kind !== kind) {
-      this._miss(n); // wrong drum
+      this._miss(n, true); // wrong drum
       return n;
     }
 
@@ -155,7 +154,7 @@ export class DrumJudge {
     this.combo++;
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.deltas.push(delta);
-    this.events.push({ type: 'hit', kind, grade, big: n.big });
+    this.events.push({ type: 'hit', kind, grade, big: n.big, delta });
     if (n.big) this.lastBig = { note: n, kind, side, at: t };
     return n;
   }
