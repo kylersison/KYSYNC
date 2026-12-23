@@ -9,6 +9,7 @@ import {
 } from './analysis.js';
 import { DIFFICULTY_ORDER, INSTRUMENTS } from './constants.js';
 import { arrange, fit, newLine } from './ml/arrange.js';
+import { addLifts } from './lifts.js';
 
 export const FIRST_CHART = 10; // seconds of song needed before the first notes
 const WINDOW = 20;             // seconds each step looks at
@@ -176,19 +177,25 @@ export class LiveCharter {
         if (learned) (this.given[name] ??= []).push(...onsetsOf(out.parts[name].expert));
       }
     }
-    return this._heard(out, last ? until : Infinity, beatLen);
+    return this._heard(out, last ? until : Infinity, beats.map((b) => b + start - LATE), beatLen);
   }
 
   /**
-   * What the player gets: every time moved to where the hit is heard, and no hold running past the
-   * song's end. In here everything stays on the beat finder's clock, which the model learned on.
+   * What the player gets: every time moved to where the hit is heard, no hold running past the
+   * song's end, and some notes turned into lifts. In here everything stays on the beat finder's
+   * clock, which the model learned on. beats: this window's beats, as they're heard.
    */
-  _heard(out, end, beatLen) {
+  _heard(out, end, beats, beatLen) {
     const at = (time) => round3(Math.max(0, time - LATE));
-    const chart = (levels) => Object.fromEntries(Object.entries(levels).map(([d, notes]) => [d, notes.map((n) => (
-      { ...n, time: at(n.time), duration: round3(fit(n.duration || 0, end - n.time, beatLen)) }))]));
-    const heard = { ...out, beats: out.beats.map(at), difficulties: chart(out.difficulties) };
-    if (out.parts) heard.parts = Object.fromEntries(Object.entries(out.parts).map(([name, levels]) => [name, chart(levels)]));
+    const chart = (name, levels) => Object.fromEntries(Object.entries(levels).map(([d, notes]) => {
+      const line = this.lines[name][d];
+      const heard = addLifts(notes.map((n) => (
+        { ...n, time: at(n.time), duration: round3(fit(n.duration || 0, end - n.time, beatLen)) })), { level: d, beats, beatLen, last: line.lift });
+      for (const n of heard) if (n.lift) line.lift = n.time + n.duration;
+      return [d, heard];
+    }));
+    const heard = { ...out, beats: out.beats.map(at), difficulties: chart('full', out.difficulties) };
+    if (out.parts) heard.parts = Object.fromEntries(Object.entries(out.parts).map(([name, levels]) => [name, chart(name, levels)]));
     return heard;
   }
 

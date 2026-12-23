@@ -28,19 +28,22 @@ const store = {
 const $ = (sel) => document.querySelector(sel);
 const show = (el, on) => el.classList.toggle('hidden', !on);
 
-/** Endless fake notes for the theme screen (a lane run with a hold and a missed note), so colors can be judged on moving notes. */
+/** Endless fake notes for the theme screen (a lane run with a hold, a lift and a missed note), so colors can be judged on moving notes. */
 function previewJudge(t, look) {
   const step = 0.3, notes = [];
-  const k0 = Math.floor((t - 0.5) / step), k1 = Math.ceil((t + look + 0.5) / step);
+  const k0 = Math.floor((t - 1.2) / step), k1 = Math.ceil((t + look + 0.5) / step);
   const lanes = [0, 1, 2, 3, 4, 3, 2, 1];
   for (let k = k0; k <= k1; k++) {
     const time = k * step;
     const hold = ((k % 16) + 16) % 16 === 0;
-    const result = hold ? null : k % 9 === 4 ? 'miss' : time < t ? 'perfect' : null;
-    notes.push({ time, lane: lanes[((k % 8) + 8) % 8], duration: hold ? step * 3 : 0, result, holdState: null });
+    const lane = lanes[((k % 8) + 8) % 8], duration = hold ? step * 3 : 0, end = time + duration;
+    const result = !hold && k % 9 === 4 ? 'miss' : time < t ? 'perfect' : null;
+    const holdState = !hold || time > t ? null : end > t ? 'held' : 'done';
+    notes.push({ time, lane, duration, endsInLift: hold, result, holdState });
+    if (hold) notes.push({ time: end, lane, duration: 0, lift: true, result: end < t ? 'perfect' : null });
   }
   return {
-    notes, activeHolds: new Set(), events: [],
+    notes, activeHolds: new Set(notes.filter((n) => n.holdState === 'held')), events: [],
     score: 123456, accuracy: 0.974, combo: 42, multiplier: 4,
     counts: { perfect: 312, great: 41, good: 6, miss: 3 },
   };
@@ -303,7 +306,7 @@ export class Game {
 
   _releaseAll() {
     for (let l = 0; l < LANE_COUNT; l++) {
-      if (this.keysDown[l] && this.judge) this.judge.release(l, this.engine.now() - this.offsetSec);
+      if (this.keysDown[l] && this.judge) this.judge.drop(l, this.engine.now() - this.offsetSec);
       this.keysDown[l] = false;
     }
   }

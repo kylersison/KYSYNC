@@ -2,7 +2,7 @@
 // Washi theme: paper texture, sumi ink lines, dye-colored notes.
 
 import { LANE_COUNT, LANE_LABELS } from './constants.js';
-import { THEME, LANE_COLORS, GRADE_STYLE, makePaper, shade, roundRect, drawCountdown, drawMountains } from './theme.js';
+import { THEME, LANE_COLORS, GRADE_STYLE, makePaper, shade, mix, roundRect, drawCountdown, drawMountains } from './theme.js';
 import { Hud } from './hud.js';
 import { Flashes } from './flashes.js';
 
@@ -186,7 +186,9 @@ export class Renderer {
         if (dtHead > look || dtEnd < bottom) continue;
         if (n.duration > 0) this._drawHold(n, t, look, bottom);
         const hit = n.result && n.result !== 'miss';
-        if (!hit && dtHead >= bottom) this._drawGem(n.lane, dtHead, look, n.result === 'miss');
+        if (hit || dtHead < bottom) continue;
+        if (n.lift) this._drawLift(n.lane, dtHead, look, n.result === 'miss');
+        else this._drawGem(n.lane, dtHead, look, n.result === 'miss');
       }
     }
 
@@ -314,17 +316,56 @@ export class Renderer {
     roundRect(g, x + w * 0.08, y + h * 0.16, w * 0.84, h * 0.22, h * 0.11); g.fill();
   }
 
+  // Lifts are hollow, see-through tiles with two arrows rising off them: let go here.
+  _drawLift(lane, dt, look, missed) {
+    const g = this.g;
+    const p = this.project(dt, laneCenter(lane), look);
+    const laneW = ((this.half * 2) / LANE_COUNT) * p.s;
+    const w = laneW * 0.72, h = w * 0.26, r = h * 0.4;
+    const c = missed ? THEME.missed : LANE_COLORS[lane];
+    const x = p.x - w / 2, y = p.y - h / 2;
+
+    roundRect(g, x, y, w, h, r);
+    g.fillStyle = alpha(c, 0.28); g.fill();
+    g.lineWidth = Math.max(1, w * 0.045);
+    g.strokeStyle = c; g.stroke();
+
+    // arrows: a paper-colored edge keeps them readable on top of a hold's tail
+    const aw = w * 0.24, ah = w * 0.17;
+    g.lineJoin = 'round';
+    g.lineCap = 'round';
+    for (let k = 1; k >= 0; k--) {
+      const ty = y - h * 0.1 - k * ah * 1.05;
+      g.beginPath();
+      g.moveTo(p.x - aw, ty); g.lineTo(p.x, ty - ah); g.lineTo(p.x + aw, ty);
+      g.strokeStyle = THEME.paperLight; g.lineWidth = w * 0.15; g.stroke();
+      g.strokeStyle = c; g.lineWidth = w * 0.08; g.stroke();
+    }
+    g.lineJoin = 'miter';
+    g.lineCap = 'butt';
+  }
+
+  // Tails: a wide band with a lighter core. While you hold it, it fills in and shimmers.
   _drawHold(n, t, look, bottom) {
     if (n.holdState === 'done') return;
     const g = this.g;
     const held = n.holdState === 'held';
     const dead = n.result === 'miss' || n.holdState === 'broken';
-    const start = Math.max(held ? 0 : n.time - t, bottom);
+    const start = Math.max(held ? look * 0.011 : n.time - t, bottom); // held: from the key's top edge
     const end = Math.min(n.time + n.duration - t, look);
     if (end <= start) return;
-    const c = laneCenter(n.lane);
-    this._quad(start, end, c - 0.07, c + 0.07, look);
-    g.fillStyle = dead ? alpha(THEME.missed, 0.5) : alpha(LANE_COLORS[n.lane], held ? 0.85 : 0.55);
+    const c = laneCenter(n.lane), color = dead ? THEME.missed : LANE_COLORS[n.lane];
+    this._quad(start, end, c - 0.105, c + 0.105, look);
+    g.fillStyle = alpha(color, dead ? 0.35 : held ? 0.8 : 0.45);
+    g.fill();
+    this._quad(start, end, c - 0.04, c + 0.04, look);
+    g.fillStyle = alpha(mix(color, '#ffffff', 0.45), dead ? 0.2 : held ? 0.75 + 0.2 * Math.sin(t * 24) : 0.4);
+    g.fill();
+    // a bar where you can let go, unless there's a lift there
+    const stop = n.time + n.duration - t;
+    if (n.endsInLift || stop > look) return;
+    this._quad(Math.max(start, stop - look * 0.018), stop, c - 0.125, c + 0.125, look);
+    g.fillStyle = color;
     g.fill();
   }
 

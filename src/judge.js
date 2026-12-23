@@ -2,6 +2,9 @@
 // Pure logic with no DOM or audio, so it can be unit tested in Node.
 //
 // All times are in seconds on the song clock (0 = start of the audio file).
+//
+// Lifts are hit by release(), not press(). A chart marks them with `lift: true` (src/lifts.js); in
+// here every lift is a note of its own, so a hold that ends in one becomes two notes.
 
 import {
   LANE_COUNT, WINDOWS, POINTS, SUSTAIN_POINTS_PER_SEC,
@@ -19,11 +22,16 @@ export function gradeFor(absDelta) {
 export class Judge {
   constructor(notes) {
     this.notes = notes
+      .flatMap((n) => (n.lift && n.duration
+        ? [{ ...n, lift: false, endsInLift: true }, { time: n.time + n.duration, lane: n.lane, lift: true }]
+        : [n]))
       .map((n, i) => ({
         id: i,
         time: n.time,
         lane: n.lane,
         duration: n.duration || 0,
+        lift: !!n.lift,
+        endsInLift: !!n.endsInLift, // a hold with a lift at its end
         result: null,       // 'perfect' | 'great' | 'good' | 'miss'
         delta: 0,           // hit time - note time (negative = early)
         holdState: null,    // 'held' | 'broken' | 'done'
@@ -50,7 +58,7 @@ export class Judge {
 
   /** Add notes that come after every note so far (songs charted while they play). */
   add(notes) {
-    for (const n of new Judge(notes).notes) {
+    for (const n of new Judge(notes).notes) { // lifts are already split off in there
       n.id = this.notes.length;
       this.notes.push(n);
       this.lanes[n.lane].push(n);
@@ -128,22 +136,14 @@ export class Judge {
 
   /** Key pressed. Returns the note that was hit, or null for a ghost tap. */
   press(lane, t) {
-    const n = this._advance(lane, t);
+    let n = this._advance(lane, t);
+    // Pressing never hits a lift: it only gets the finger down for it.
+    if (n?.lift) n = this.lanes[lane].find((m, i) => i > this.cursor[lane] && !m.lift && !m.result);
     if (!n) return null;
-    const delta = t - n.time;
-    const grade = gradeFor(Math.abs(delta));
+    const grade = gradeFor(Math.abs(t - n.time));
     if (!grade) return null; // too early: no penalty
 
-    n.result = grade;
-    n.delta = delta;
-    this.cursor[lane]++; // n was at the cursor
-    this.counts[grade]++;
-    this.score += POINTS[grade] * this.multiplier;
-    this.combo++;
-    this.maxCombo = Math.max(this.maxCombo, this.combo);
-    this.deltas.push(delta);
-    this.events.push({ type: 'hit', lane, grade, delta });
-
+    this._hit(n, grade, t);
     if (n.duration > 0) {
       n.holdState = 'held';
       this.activeHolds.add(n);
@@ -151,8 +151,36 @@ export class Judge {
     return n;
   }
 
-  /** Key released. Ends any hold in that lane. */
+  _hit(n, grade, t) {
+    n.result = grade;
+    n.delta = t - n.time;
+    this._advance(n.lane, t); // past n
+    this.counts[grade]++;
+    this.score += POINTS[grade] * this.multiplier;
+    this.combo++;
+    this.maxCombo = Math.max(this.maxCombo, this.combo);
+    // Letting go is naturally a bit later than pressing, so lifts say nothing about your audio offset.
+    if (!n.lift) this.deltas.push(n.delta);
+    this.events.push({ type: 'hit', lane: n.lane, grade, delta: n.delta, lift: n.lift });
+  }
+
+  /**
+   * Key released. Hits the lane's next note if that's a lift, and ends any hold in the lane.
+   * Returns the lift that was hit, or null. Letting go too early for a lift costs nothing by itself:
+   * press again and there's still time to hit it.
+   */
   release(lane, t) {
+    const n = this._advance(lane, t);
+    const grade = n?.lift ? gradeFor(Math.abs(t - n.time)) : null;
+    // A hold that ends in a lift was held long enough if the lift was hit.
+    this.drop(lane, grade ? Infinity : t);
+    if (!grade) return null;
+    this._hit(n, grade, t);
+    return n;
+  }
+
+  /** End any hold in this lane, without counting it as a lift (pausing lets go of every key). */
+  drop(lane, t) {
     for (const n of this.activeHolds) {
       if (n.lane !== lane) continue;
       const end = n.time + n.duration;

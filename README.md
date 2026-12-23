@@ -1,6 +1,6 @@
 # KySync
 
-A keyboard rhythm game in the browser. Paste a song link, and KySync makes the notes while the song plays: five lanes on **D F J K L** scrolling down a perspective highway (in the style of an existing rhythm game), with hold notes and four difficulties.
+A keyboard rhythm game in the browser. Paste a song link, and KySync makes the notes while the song plays: five lanes on **D F J K L** scrolling down a perspective highway (in the style of an existing rhythm game), with hold notes, lift notes and four difficulties.
 
 ## Run it
 
@@ -35,6 +35,8 @@ These services restrict recording and Spotify's developer rules don't allow game
    Notes are then the set of hits worth the most together that keeps the minimum gap, on or off the beat (Easy stays on the beat). The very strongest downbeats become two-key chords.
 4. Lane by brightness: low sounds on the left, high sounds on the right.
 5. Holds: a note becomes a hold when the sound keeps ringing after it (loudness stays up and nothing hits hard) for at least 1–2 beats, depending on difficulty. Weak notes picked inside that stretch are folded into the hold, and something strong hitting ends it. Holds end on an 8th and leave half a beat before the next note; at most 45% of notes become holds.
+
+Last, some notes become **lifts**, which you hit by letting go (`src/lifts.js`): the end of a long hold when it falls on a beat or an 8th (Medium and up), and the last of a few notes on the same key, so you press one and let go on the next (Hard and Expert). They're at least a bar apart. The trained model below doesn't place lifts, so its charts get them the same way.
 
 It assumes a steady tempo, so studio-recorded pop, rock, EDM and J-pop work best; live recordings or songs with tempo changes will drift.
 
@@ -85,7 +87,7 @@ Edits are saved automatically. **Save this theme** adds it to your list, **Copy 
 
 | Key | |
 | --- | --- |
-| `D` `F` `J` `K` `L` | Lanes 1–5 |
+| `D` `F` `J` `K` `L` | Lanes 1–5: press for a note, keep holding for a long one, let go for a lift (the see-through ones with arrows) |
 | `Esc` | Pause / resume (3-2-1 countdown) |
 | `R` | Restart |
 | `Enter` | Play (menu), retry (results) |
@@ -98,6 +100,7 @@ Edits are saved automatically. **Save this theme** adds it to your list, **Copy 
 - Key presses are judged at `event.timeStamp` (when the key went down), converted onto the audio clock, minus your calibration offset.
 - Hit windows: Perfect ±40 ms, Great ±80 ms, Good ±120 ms. Pressing early with no note in range does nothing (no penalty).
 - Combo raises the multiplier every 10 notes, up to ×4. Holds add points per second while held; releasing early stops sustain points but keeps your combo.
+- Lifts are judged when the key comes up (`event.timeStamp` of the release), with the same windows and points as a note. Have the key down before one arrives: pressing early for it costs nothing, and neither does letting go too soon if you press again in time. A hold that ends in a lift is scored for how long you held it and for when you let go.
 
 ## Reading the screen
 
@@ -130,7 +133,7 @@ All of these numbers live in `src/constants.js`.
 src/
   constants.js    keys, colors, hit windows, scoring
   audio.js        AudioEngine: game clock, when the song plays, pause
-  judge.js        hit detection, scoring, combo (pure logic, unit tested)
+  judge.js        hit detection, holds and lifts, scoring, combo (pure logic, unit tested)
   grading.js      accuracy, grade letters, full combo / all perfect
   rating.js       chart level 1–10 from note density and rhythm complexity
   hud.js          score, streak bar, judgement tally, timing meter
@@ -141,6 +144,7 @@ src/
   live.js         player window, tab sharing, and recording a live song
   live.worklet.js records the shared tab and plays it back late
   liveChart.js    charts a song while it's still coming in (live.worker.js runs it)
+  lifts.js        picks which notes are hit by letting go
   ml/             the trained model: features.js and model.js run it, arrange.js turns its
                   answer into charts for every instrument and level
   theme.js        live colors (THEME etc.), paper texture, keycap drawing
@@ -161,3 +165,4 @@ tests/                node --test
 - [x] Play any song from a link, charted live
 - [x] 3-2-1 countdown after unpausing
 - [x] Hit registration on the sides, streak bar, better grades, chart levels, more holds, milestone flashes
+- [x] Lift notes, wider hold tails

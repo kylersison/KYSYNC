@@ -29,9 +29,9 @@ const STEADY = 0.06;   // how much the easier levels lean toward strong beats, w
 
 const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 
-/** A chart nothing has been handed out from yet: its last note, and when each lane's hold ends. */
+/** A chart nothing has been handed out from yet: its last note and lift, and when each lane's hold ends. */
 export const newLine = () => ({
-  done: 0, time: -Infinity, end: -Infinity, lane: null, held: new Array(LANE_COUNT).fill(-Infinity),
+  done: 0, time: -Infinity, end: -Infinity, lift: -Infinity, lane: null, held: new Array(LANE_COUNT).fill(-Infinity),
 });
 
 /**

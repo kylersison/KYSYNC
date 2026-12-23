@@ -5,7 +5,7 @@
 //   combo milestones   every 50 combo        wide light across the play area + "100 COMBO"
 //   multiplier ups     ×2, ×3, ×4            wide light + "×3" (vermilion at ×4)
 //   perfect streaks    every 10 perfects     light up the lane + "10 PERFECT"
-//   holds              a hold kept to the end
+//   holds              sparks while you hold, and light up the lane when kept to the end
 //
 // Beams are drawn under the notes so notes stay readable; bursts, sparks and text on top.
 // Beams and bursts are additive ('lighter'), so they brighten the paper like light would
@@ -18,6 +18,7 @@ const COMBO_STEP = 50;
 const PERFECT_STEP = 10;
 const LIGHT = '#fff4c8'; // warm light the flashes bloom into
 const MAX_SPARKS = 160;
+const HOLD_SPARKS = 22; // per second, from every note you're holding
 
 export class Flashes {
   constructor() {
@@ -57,6 +58,10 @@ export class Flashes {
       } else if (e.type === 'holdDone') {
         this._lane(e.lane, LANE_COLORS[e.lane], 0.7);
       }
+    }
+
+    if (this.enabled) {
+      for (const n of judge.activeHolds) if (Math.random() < HOLD_SPARKS * frameDt) this._sparks(n.lane, LANE_COLORS[n.lane], 1, 30);
     }
 
     // combo milestones

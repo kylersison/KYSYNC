@@ -22,7 +22,7 @@ export class Hud {
   reset(judge) {
     this.judge = judge;
     this.shownScore = judge ? judge.score : 0;
-    this.hits = [];              // { delta, grade, age }
+    this.hits = [];              // { delta, grade, lift, age }
     this.bump = { perfect: 0, great: 0, good: 0, miss: 0 };
     this.lastCounts = judge ? { ...judge.counts } : { perfect: 0, great: 0, good: 0, miss: 0 };
     this.multBump = 0;
@@ -36,7 +36,7 @@ export class Hud {
     if (!judge) return;
     for (const e of judge.events) {
       if (e.type === 'hit' && Number.isFinite(e.delta)) {
-        this.hits.push({ delta: e.delta, grade: e.grade, age: 0 });
+        this.hits.push({ delta: e.delta, grade: e.grade, lift: e.lift, age: 0 });
         if (this.hits.length > TICKS) this.hits.shift();
         if (Math.abs(e.delta) > WINDOWS.perfect) {
           this.lastLabel = { text: e.delta < 0 ? 'EARLY' : 'LATE', ms: Math.round(e.delta * 1000), age: 0 };
@@ -206,9 +206,10 @@ export class Hud {
       g.stroke();
     }
 
-    // average marker: a small ink triangle on the outside
-    if (this.hits.length >= 3) {
-      const mean = this.hits.reduce((s, h) => s + h.delta, 0) / this.hits.length;
+    // average marker: a small ink triangle on the outside. Only presses: letting go is naturally later.
+    const presses = this.hits.filter((h) => !h.lift);
+    if (presses.length >= 3) {
+      const mean = presses.reduce((s, h) => s + h.delta, 0) / presses.length;
       const p = at(Math.max(-span, Math.min(span, mean)));
       g.fillStyle = THEME.ink;
       g.beginPath();

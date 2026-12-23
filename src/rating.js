@@ -12,7 +12,7 @@
 const WINDOW = 5; // seconds per density window
 
 /** Beat position (in beats) of time t, from tracked beats or a steady bpm grid. */
-function beatPosFn({ beats, bpm = 120, offset = 0 }) {
+export function beatPosFn({ beats, bpm = 120, offset = 0 }) {
   if (beats && beats.length > 1) {
     const last = beats.length - 1;
     const tail = beats[last] - beats[last - 1];

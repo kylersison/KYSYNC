@@ -57,3 +57,67 @@ test('multiplier climbs every 10 combo and caps at 4', () => {
   assert.equal(j.combo, 50);
   assert.equal(j.multiplier, 4);
 });
+
+test('a lift is hit by letting go, not by pressing', () => {
+  const chart = [{ time: 1, lane: 0 }, { time: 1.5, lane: 0, lift: true }, { time: 2, lane: 0 }];
+  const j = new Judge(chart);
+  j.press(0, 1);
+  const lift = j.release(0, 1.51);
+  assert.equal(lift.result, 'perfect');
+  assert.equal(j.combo, 2);
+  assert.equal(j.press(0, 2).result, 'perfect');
+  assert.ok(j.isFinished());
+  assert.equal(j.deltas.length, 2, 'lifts leave the audio offset advice alone');
+
+  // pressing on it does nothing, but gets the finger down for it
+  const late = new Judge(chart);
+  assert.equal(late.press(0, 1.45), null);
+  assert.equal(late.counts.miss, 1, 'only the tap before it');
+  assert.equal(late.release(0, 1.56).result, 'great');
+
+  // letting go too early costs nothing by itself, never letting go does
+  const early = new Judge(chart);
+  early.press(0, 1);
+  assert.equal(early.release(0, 1.2), null);
+  early.press(0, 1.3);
+  assert.equal(early.release(0, 1.5).result, 'perfect');
+  const stuck = new Judge(chart);
+  stuck.press(0, 1);
+  stuck.update(1.7);
+  assert.equal(stuck.counts.miss, 1);
+  assert.equal(stuck.release(0, 1.7), null);
+});
+
+test('a hold that ends in a lift: when you let go is judged too', () => {
+  const chart = [{ time: 1, lane: 2, duration: 1, lift: true }];
+  const play = (up) => {
+    const j = new Judge(chart);
+    j.press(2, 1);
+    for (let t = 1; t < up; t += 0.016) j.update(t);
+    j.release(2, up);
+    j.update(3);
+    assert.ok(j.isFinished());
+    return j;
+  };
+  const clean = play(2.01);
+  assert.deepEqual(clean.counts, { perfect: 2, great: 0, good: 0, miss: 0 });
+  assert.equal(clean.accuracy, 1);
+  const soon = play(1.89);
+  assert.equal(soon.counts.good, 1);
+  assert.equal(soon.holdKept, 1, 'hitting the lift early still finishes the hold');
+  assert.equal(play(2.1).counts.good, 1);
+  const half = play(1.5);
+  assert.equal(half.counts.miss, 1);
+  assert.ok(Math.abs(half.holdKept - 0.5) < 0.01);
+  assert.ok(clean.score > soon.score && soon.score > half.score);
+  assert.equal(play(2.5).counts.miss, 1, 'held too long');
+});
+
+test('pausing ends holds but never counts as a lift', () => {
+  const j = new Judge([{ time: 1, lane: 0, duration: 1, lift: true }]);
+  j.press(0, 1);
+  j.drop(0, 1.95);
+  assert.equal(j.counts.perfect, 1);
+  assert.equal(j.notes[1].result, null, 'the lift can still be hit after the countdown');
+  assert.equal(j.release(0, 2).result, 'perfect');
+});
