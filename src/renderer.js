@@ -5,6 +5,7 @@ import { LANE_COUNT, LANE_LABELS } from './constants.js';
 import { THEME, LANE_COLORS, GRADE_STYLE, makePaper, shade, mix, roundRect, drawCountdown, drawMountains } from './theme.js';
 import { Hud } from './hud.js';
 import { Flashes } from './flashes.js';
+import { drawTimeline } from './timeline.js';
 
 const FOCAL = 1;
 const Z_FAR = 3; // higher = steeper perspective
@@ -107,7 +108,7 @@ export class Renderer {
   }
 
   draw(state) {
-    const { t, judge, lookahead, keysDown, duration, title, difficulty } = state;
+    const { t, judge, lookahead, keysDown, timeline, title, difficulty } = state;
     const g = this.g;
     const now = performance.now();
     const frameDt = Math.min(0.1, (now - this.lastFrame) / 1000);
@@ -227,7 +228,7 @@ export class Renderer {
     g.globalAlpha = 1;
     this.popups = this.popups.filter((p) => p.age < 0.5);
 
-    if (judge) this._drawHud(judge, t, duration, title, difficulty);
+    if (judge) this._drawHud(judge, t, timeline, title, difficulty);
 
     // Lead-in countdown, or the 3-2-1 after unpausing
     drawCountdown(g, state, this.cx, this.h * 0.42, this.h);
@@ -369,10 +370,11 @@ export class Renderer {
     g.fill();
   }
 
-  _drawHud(judge, t, duration, title, difficulty) {
+  _drawHud(judge, t, timeline, title, difficulty) {
     const g = this.g;
-    const pad = 24;
-    this.hud.drawScore(g, pad, pad, judge);
+    const pad = 24, top = 40; // the timeline is above
+    if (timeline) drawTimeline(g, pad, 14, this.w - pad * 2, { t, notes: judge.notes, ...timeline });
+    this.hud.drawScore(g, pad, top, judge);
 
     // Combo + multiplier, left of the hit line
     const left = this.cx - this.half - 16;
@@ -398,18 +400,9 @@ export class Renderer {
     g.textAlign = 'right';
     g.fillStyle = THEME.ink;
     g.font = `600 17px ${THEME.fontDisplay}`;
-    g.fillText(title || '', this.w - pad, pad + 18);
+    g.fillText(title || '', this.w - pad, top + 18);
     g.fillStyle = THEME.accent;
     g.font = `500 12px ${THEME.font}`;
-    g.fillText((difficulty || '').toUpperCase(), this.w - pad, pad + 38);
-
-    // Progress: a thin green thread across the top
-    if (duration > 0) {
-      const p = Math.max(0, Math.min(1, t / duration));
-      g.fillStyle = THEME.inkFaint;
-      g.fillRect(0, 0, this.w, 3);
-      g.fillStyle = THEME.accent;
-      g.fillRect(0, 0, this.w * p, 3);
-    }
+    g.fillText((difficulty || '').toUpperCase(), this.w - pad, top + 38);
   }
 }

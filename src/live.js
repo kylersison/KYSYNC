@@ -143,6 +143,10 @@ export class LiveSong {
     this.service = link.service;
     this.ended = false;       // true once every note is known
     this.seconds = 0;         // recorded so far
+    this.charted = 0;         // song time up to which every note is known
+    this.lookedUp = null;     // song length from the service (src/links.js), if it's known
+    this.lastLength = null;   // song length the last time it was played to the end
+    this.cut = false;         // sharing stopped partway, so this isn't the whole song
     this.started = false;
     this.lastSound = 0;
     this.stopping = false;
@@ -166,6 +170,18 @@ export class LiveSong {
 
   get duration() {
     return this.ended ? this.length : Infinity;
+  }
+
+  /** Song length to show, or null. A guess until the song ends: an ad, say, makes it longer. */
+  get total() {
+    if (this.ended) return this.length;
+    const guess = this.lookedUp ?? this.lastLength;
+    return guess && Math.max(guess, this.seconds);
+  }
+
+  /** Song time up to which every note is known. */
+  get known() {
+    return this.ended ? this.length : this.charted;
   }
 
   /** Start listening for the song. `needQuiet`: something else may still be playing in the tab. */
@@ -193,10 +209,11 @@ export class LiveSong {
     if (quiet > (this.lastSound > EARLY ? END_QUIET : END_QUIET_EARLY) || this.seconds > MAX_LENGTH) this.finish();
   }
 
-  /** No more song: stop listening and chart what's left. */
-  finish() {
+  /** No more song: stop listening and chart what's left. `cut`: it stopped before the song did. */
+  finish(cut = false) {
     if (this.stopping || !this.worker) return;
     this.stopping = true;
+    this.cut = cut || this.seconds > MAX_LENGTH;
     this.player.node.port.postMessage({ cmd: 'stop' });
     this.player.park();
     this.length = Math.min(this.seconds, this.lastSound + 0.5);
@@ -209,6 +226,7 @@ export class LiveSong {
       const c = this.song.chart;
       if (!c.beats.length) c.barPhase = chart.barPhase;
       c.bpm = chart.bpm;
+      this.charted = chart.done;
       c.beats.push(...chart.beats);
       for (const i in INSTRUMENTS) for (const d of DIFFICULTY_ORDER) chartFor(c, i)[d].push(...chartFor(chart, i)[d]);
       this.onNotes(chart);

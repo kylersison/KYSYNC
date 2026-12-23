@@ -61,6 +61,7 @@ canvas#game {
   overflow-y: auto;
 }
 .hidden { display: none !important; }
+.offscreen { position: fixed; left: -9999px; width: 320px; height: 200px; border: 0; }
 
 /* A sheet of washi: grain + fibers, soft torn-edge shadow */
 .panel {

@@ -3,7 +3,7 @@
 
 import { FIRST_CHART } from './liveChart.js';
 import { LivePlayer, LiveSong } from './live.js';
-import { lookupTitle, parseLink } from './links.js';
+import { lookupLength, lookupTitle, parseLink } from './links.js';
 
 const STUCK = 12;                   // seconds without sound before offering to pick the tab again
 const HEAD_START = FIRST_CHART + 2; // seconds of song recorded before the game starts
@@ -48,6 +48,7 @@ export function initLinkPlay(game) {
       Object.assign(mine.song.chart, meta);
       if (mine === live) render();
     });
+    lookupLength(link).then((seconds) => { mine.lookedUp = seconds; });
     live.onProgress = () => { if (mine === live) update(); };
     live.onNotes = (part) => game.addNotes(mine.song, part);
     live.onError = (err) => { console.error(err); if (mine === live) { error = `Couldn't chart this song: ${err.message}`; render(); } };
@@ -79,7 +80,7 @@ export function initLinkPlay(game) {
 
   player.onDisconnect = () => {
     if (!live) return;
-    if (live.started) live.finish(); // play what we have
+    if (live.started) live.finish(true); // play what we have
     else { error = 'Sharing stopped. Click Connect to share the tab again.'; render(); }
   };
 

@@ -104,6 +104,9 @@ Edits are saved automatically. **Save this theme** adds it to your list, **Copy 
 
 ## Reading the screen
 
+- **Timeline:** along the top, with the time played on the left and the song's length on the right. Solid blocks are where you play, and empty stretches are gaps of 2 seconds or more. Notes are made while the song plays, so the first time through it only fills in about 10 seconds ahead; the thin line after that is what isn't charted yet. Retry shows everything charted so far. Once you finish a song, the next time you paste its link the whole timeline is there from the start, for every instrument and difficulty.
+  The length comes from YouTube, Apple, or (for Spotify, which doesn't share it) MusicBrainz. If they don't know the song it shows `–:––` until the end of the song has been recorded.
+  The game remembers the length and the notes' places (not the sound) of your last 200 finished songs, in your browser only (`src/memory.js`).
 - **Top left:** score (counts up), accuracy with your live grade, and the streak bar: 10 pips toward the next multiplier, all lit in vermilion once you're at ×4.
 - **Judgement tally:** Perfect / Great / Good / Miss counts, each flashing as it goes up. Left of the highway.
 - **Timing meter:** where your last 24 hits landed inside the hit windows (green perfect, blue great, gold good). Right of the highway, early on top. The triangle is your average; if it sits off center, nudge the audio offset.
@@ -137,10 +140,12 @@ src/
   grading.js      accuracy, grade letters, full combo / all perfect
   rating.js       chart level 1–10 from note density and rhythm complexity
   hud.js          score, streak bar, judgement tally, timing meter
+  timeline.js     song timeline: time, length, where you play and where you rest
+  memory.js       remembers finished songs, for the timeline
   flashes.js      milestone light flashes
   analysis.js     beat finding and note picking (FFT, tempo, onsets)
   linkPlay.js     paste a link: the steps from link to playing
-  links.js        reads song links and looks up titles
+  links.js        reads song links and looks up titles and lengths
   live.js         player window, tab sharing, and recording a live song
   live.worklet.js records the shared tab and plays it back late
   liveChart.js    charts a song while it's still coming in (live.worker.js runs it)

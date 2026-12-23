@@ -177,6 +177,7 @@ export class LiveCharter {
         if (learned) (this.given[name] ??= []).push(...onsetsOf(out.parts[name].expert));
       }
     }
+    out.done = round3(this.done); // no chart gets more notes before this
     return this._heard(out, last ? until : Infinity, beats.map((b) => b + start - LATE), beatLen);
   }
 

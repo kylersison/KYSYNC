@@ -12,6 +12,7 @@ import { Renderer } from './renderer.js';
 import { Calibration } from './calibration.js';
 import { gradeOf, badgeOf } from './grading.js';
 import { chartLevel } from './rating.js';
+import { recall, remember } from './memory.js';
 
 const store = {
   get(key, fallback) {
@@ -107,6 +108,8 @@ export class Game {
     this.instrument = this.hasModel && this.settings.instrument in INSTRUMENTS ? this.settings.instrument : 'full';
     this.judge = new Judge(chartFor(song.chart, this.instrument)[this.settings.difficulty]);
     this.duration = song.live.duration;
+    this.lastTime = store.get('songs', {})[song.id] ?? null; // its length and notes, if you finished it before
+    song.live.lastLength = this.lastTime?.length ?? null;
     this.keysDown.fill(false);
     this.engine.play(song.live.player, LEAD_IN);
     this._setState('playing');
@@ -186,7 +189,8 @@ export class Game {
   _finish() {
     this.engine.stop();
     const j = this.judge;
-    const { chart, id } = this.song;
+    const { chart, id, live } = this.song;
+    if (live.ended && !live.cut) store.set('songs', remember(store.get('songs', {}), this.song, live.length));
     const { difficulty } = this.settings;
     const { instrument } = this;
     const key = `best.highway.${id}.${instrument === 'full' ? '' : `${instrument}.`}${difficulty}`;
@@ -286,7 +290,7 @@ export class Game {
         offset: 0,
         beats: chart ? chart.beats : null,
         barPhase: chart ? chart.barPhase : 0,
-        duration: this.duration,
+        timeline: inGame ? this._timeline() : null,
         title: chart?.title,
         difficulty: chart ? this.chartName : '',
       });
@@ -300,6 +304,12 @@ export class Game {
       $('#c-pulse').style.transform = `scale(${1 + this.calibration.pulse() * 0.35})`;
       $('#c-pulse').style.opacity = 0.35 + this.calibration.pulse() * 0.65;
     }
+  }
+
+  _timeline() {
+    const { live } = this.song;
+    const remembered = live.ended ? null : recall(this.lastTime, this.instrument, this.settings.difficulty, live.lookedUp);
+    return { total: live.total, known: live.known, remembered };
   }
 
   // ---------- input ----------
