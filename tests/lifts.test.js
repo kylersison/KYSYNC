@@ -15,7 +15,7 @@ test('long holds that end on the beat or an 8th end in a lift', () => {
   assert.deepEqual(lifts([note(0, 1, 1.75), note(8, 1, 1.25)]), [], 'ends on a 16th');
   assert.deepEqual(lifts([note(0, 1, 0.5)]), [], 'too short');
   const some = [note(0, 1, 1), note(8, 1, 1.5), note(16, 1, 2)];
-  assert.deepEqual(['easy', 'medium', 'hard', 'expert'].map((d) => lifts(some, d)), [[], [18], [9.5, 18], [1, 9.5, 18]]);
+  assert.deepEqual(DIFFICULTY_ORDER.map((d) => lifts(some, d)), [[], [18], [9.5, 18], [9.5, 18], [1, 9.5, 18]]);
   assert.deepEqual(lifts([note(0, 1, 2), note(2.25, 1)]), [], 'the key is needed again right away');
   assert.deepEqual(lifts([note(0, 1, 2), note(2.25, 3)]), [2], 'another key is fine');
   assert.deepEqual(lifts([note(0, 1, 2), note(0, 3, 2)]), [2, 2], 'both keys of a chord');

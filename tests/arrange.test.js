@@ -5,7 +5,8 @@ import { DIFFS } from '../src/analysis.js';
 import { DIFFICULTY_ORDER, INSTRUMENTS } from '../src/constants.js';
 import { BEAT, answer } from './fakeModel.js';
 
-const EASIER = ['easy', 'medium', 'hard'];
+const FOUR = ['easy', 'medium', 'hard']; // the levels on D F J K
+const EASIER = [...FOUR, 'pre-expert'];
 const beats = (n) => Array.from({ length: n }, (_, i) => i * BEAT);
 const charts = (song, n = 40, more = {}) => arrange(answer(song, { beats: beats(n) }), { beats: beats(n), ...more }).charts;
 
@@ -46,13 +47,16 @@ test('expert keeps every note the model gives, with its lanes and holds', () => 
   }
 });
 
-test('each level down has fewer notes, further apart, taken from expert', () => {
+test('each level down has fewer notes, further apart, taken from expert; pre-expert has those of hard', () => {
   const made = charts(busy);
   for (const name in INSTRUMENTS) {
     const all = DIFFICULTY_ORDER.map((level) => presses(made[name][level]));
-    for (let i = 1; i < 4; i++) assert.ok(all[i - 1].length < all[i].length, `${name}: ${all.map((p) => p.length)}`);
+    const [easy, medium, hard, pre, expert] = all.map((p) => p.length);
+    assert.ok(easy < medium && medium < hard && hard < expert, `${name}: ${all.map((p) => p.length)}`);
+    assert.equal(pre, hard, name);
+    assert.deepEqual(all[3].map((p) => [p.time, p.duration]), all[2].map((p) => [p.time, p.duration]), name);
     assert.ok(all[0].length > 5, `${name}: easy has ${all[0].length}`);
-    const times = new Set(all[3].map((p) => p.time));
+    const times = new Set(all[4].map((p) => p.time));
     EASIER.forEach((level, l) => {
       const least = Math.max(DIFFS[level].gap * BEAT, DIFFS[level].minSec) * 0.96;
       all[l].forEach((p, i) => {
@@ -85,21 +89,45 @@ test('chords: none on easy, only on bar lines on medium, two keys on hard', () =
   assert.ok(later.filter((p) => p.lanes.length > 1).every((p) => p.time % (4 * BEAT) === 2 * BEAT));
 });
 
-test('easy uses the middle three lanes and moves the way expert does', () => {
+test('easy, medium and hard use D F J K and move the way expert does', () => {
   const lanes = [0, 1, 2, 3, 4, 3, 3, 1, 0, 0, 4, 2, 0, 3, 2, 4, 4, 1, 2];
   const made = charts({ lead: line(0, 80, 12, (i) => ({ lanes: [lanes[(i >> 2) % 19]] })) }, 80).lead;
-  const easy = made.easy;
-  const raw = easy.map((n) => made.expert.find((e) => e.time === n.time).lane);
-  assert.ok(easy.length > 15 && easy.every((n) => n.lane >= 1 && n.lane <= 3));
-  let moved = 0;
-  for (let i = 1; i < easy.length; i++) {
-    const want = Math.sign(raw[i] - raw[i - 1]), got = Math.sign(easy[i].lane - easy[i - 1].lane);
-    // at the edge there's nowhere left to go
-    const stuck = easy[i - 1].lane === (want > 0 ? 3 : 1);
-    assert.equal(got, stuck ? 0 : want, `from ${raw[i - 1]} to ${raw[i]} at ${easy[i].time}`);
-    if (got) moved++;
+  for (const level of FOUR) {
+    const notes = made[level];
+    const raw = notes.map((n) => made.expert.find((e) => e.time === n.time).lane);
+    assert.ok(notes.length > 15, level);
+    assert.deepEqual([...new Set(notes.map((n) => n.lane))].sort(), [0, 1, 2, 3], level);
+    let moved = 0, moves = 0;
+    for (let i = 1; i < notes.length; i++) {
+      const want = Math.sign(raw[i] - raw[i - 1]), got = Math.sign(notes[i].lane - notes[i - 1].lane);
+      // at the edge there's nowhere left to go
+      const stuck = notes[i - 1].lane === (want > 0 ? 3 : 0);
+      assert.equal(got, stuck ? 0 : want, `${level}: from ${raw[i - 1]} to ${raw[i]} at ${notes[i].time}`);
+      if (want) moves++;
+      if (got) moved++;
+    }
+    assert.ok(moved > moves * 0.6, `${level}: ${moved} of ${moves} moves are left`);
   }
-  assert.ok(moved > easy.length / 2);
+});
+
+test('pre-expert has the lanes of expert, L included', () => {
+  const made = charts(busy);
+  for (const name in busy) {
+    const expert = new Map(presses(made[name].expert).map((p) => [p.time, p.lanes]));
+    for (const p of presses(made[name]['pre-expert'])) {
+      const lanes = expert.get(p.time);
+      assert.deepEqual(p.lanes, lanes.length > 1 ? [lanes[0], lanes.at(-1)] : lanes, `${name} at ${p.time}`);
+    }
+    assert.ok(made[name]['pre-expert'].some((n) => n.lane === 4), name);
+  }
+});
+
+test('chords with L become chords with K on four lanes', () => {
+  for (const [chord, wanted] of [[[0, 4], '0,3'], [[1, 4], '1,3'], [[1, 2], '1,2'], [[3, 4], '2,3'], [[0, 1], '0,1']]) {
+    const made = charts({ lead: line(0, 40, 12, (i) => ({ lanes: i % 2 ? [i % 5] : chord })) }).lead;
+    const got = presses(made.hard).filter((p) => p.lanes.length > 1);
+    assert.ok(got.length > 5 && got.every((p) => p.lanes.join() === wanted), `${chord}: ${got[0]?.lanes}`);
+  }
 });
 
 test('holds leave room to lift the finger before the next note', () => {

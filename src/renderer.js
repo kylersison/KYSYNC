@@ -33,8 +33,6 @@ function beatLines({ beats, barPhase = 0, bpm, offset = 0 }, tStart, tEnd) {
   return out;
 }
 
-const laneCenter = (lane) => -1 + (2 * lane + 1) / LANE_COUNT;
-const laneEdge = (i) => -1 + (2 * i) / LANE_COUNT;
 
 // '#rrggbb' + alpha → rgba()
 function alpha(hex, a) {
@@ -48,6 +46,7 @@ export class Renderer {
     this.g = canvas.getContext('2d');
     this.popups = [];
     this.flash = new Array(LANE_COUNT).fill(0);
+    this.lanes = LANE_COUNT; // lanes on screen
     this.hud = new Hud();
     this.flashes = new Flashes();
     this.lastFrame = performance.now();
@@ -71,7 +70,12 @@ export class Renderer {
     this.paper = makePaper(this.w, this.h, dpr);
   }
 
-  /** dt: seconds until the note reaches the hit line. x: -1..1 across the highway. */
+  // Lanes keep their size, so a highway with fewer of them is narrower: five go from -1 to 1.
+  _laneEdge(i) { return (2 * i - this.lanes) / LANE_COUNT; }
+
+  _laneCenter(lane) { return this._laneEdge(lane + 0.5); }
+
+  /** dt: seconds until the note reaches the hit line. x: -1..1 across five lanes. */
   project(dt, x, lookahead) {
     const d = Math.max(dt / lookahead, -0.2);
     const s = FOCAL / (FOCAL + d * Z_FAR);
@@ -109,6 +113,8 @@ export class Renderer {
 
   draw(state) {
     const { t, judge, lookahead, keysDown, timeline, title, difficulty } = state;
+    this.lanes = state.lanes;
+    const side = this._laneEdge(this.lanes); // the right edge; the left one is -side
     const g = this.g;
     const now = performance.now();
     const frameDt = Math.min(0.1, (now - this.lastFrame) / 1000);
@@ -125,7 +131,7 @@ export class Renderer {
     const bottom = -0.035 * look; // a sliver of highway below the hit line
 
     // Highway: a deeper sheet of paper laid on top, fading into the distance
-    this._quad(bottom, look, -1, 1, look);
+    this._quad(bottom, look, -side, side, look);
     const hw = g.createLinearGradient(0, this.horizonY, 0, this.hitY);
     hw.addColorStop(0, alpha(THEME.paperDeep, 0));
     hw.addColorStop(0.5, alpha(THEME.paperDeep, 0.6));
@@ -134,9 +140,9 @@ export class Renderer {
     g.fill();
 
     // Lane press wash (like ink bleeding into paper)
-    for (let l = 0; l < LANE_COUNT; l++) {
+    for (let l = 0; l < this.lanes; l++) {
       if (!keysDown[l]) continue;
-      this._quad(bottom, look * 0.6, laneEdge(l), laneEdge(l + 1), look);
+      this._quad(bottom, look * 0.6, this._laneEdge(l), this._laneEdge(l + 1), look);
       const grad = g.createLinearGradient(0, this.horizonY, 0, this.hitY);
       grad.addColorStop(0, alpha(LANE_COLORS[l], 0));
       grad.addColorStop(1, alpha(LANE_COLORS[l], 0.16));
@@ -150,13 +156,13 @@ export class Renderer {
       const fade = 1 - Math.max(0, dt / look);
       g.strokeStyle = alpha(THEME.ink, (line.bar ? 0.28 : 0.1) * fade);
       g.lineWidth = line.bar ? 1.5 : 1;
-      this._line(dt, -1, dt, 1, look);
+      this._line(dt, -side, dt, side, look);
     }
 
     // Lane dividers + edges in ink, fading toward the horizon
-    for (let i = 0; i <= LANE_COUNT; i++) {
-      const x = laneEdge(i);
-      const edge = i === 0 || i === LANE_COUNT;
+    for (let i = 0; i <= this.lanes; i++) {
+      const x = this._laneEdge(i);
+      const edge = i === 0 || i === this.lanes;
       const a = this.project(bottom, x, look), b = this.project(look, x, look);
       const grad = g.createLinearGradient(0, b.y, 0, a.y);
       grad.addColorStop(0, alpha(THEME.ink, 0));
@@ -169,13 +175,13 @@ export class Renderer {
     // Hit line: a brush-weight ink stroke
     g.strokeStyle = THEME.ink;
     g.lineWidth = 2.5;
-    this._line(0, -1.02, 0, 1.02, look);
+    this._line(0, -side - 0.02, 0, side + 0.02, look);
 
     // Flash light goes under the keys and notes so they stay crisp
     const fx = this._flashGeometry(look, bottom);
     this.flashes.drawUnder(g, fx);
 
-    for (let l = 0; l < LANE_COUNT; l++) this._drawTarget(l, keysDown[l], look);
+    for (let l = 0; l < this.lanes; l++) this._drawTarget(l, keysDown[l], look);
 
     // Notes (far → near so near notes are on top)
     if (judge) {
@@ -194,9 +200,9 @@ export class Renderer {
     }
 
     // Hit bursts: an expanding ink ring
-    for (let l = 0; l < LANE_COUNT; l++) {
+    for (let l = 0; l < this.lanes; l++) {
       if (this.flash[l] <= 0) continue;
-      const p = this.project(0, laneCenter(l), look);
+      const p = this.project(0, this._laneCenter(l), look);
       const r = (1.4 - this.flash[l]) * this.half * 0.22;
       g.strokeStyle = alpha(LANE_COLORS[l], this.flash[l] * 0.9);
       g.lineWidth = 3 * this.flash[l] + 1;
@@ -207,7 +213,7 @@ export class Renderer {
     // Active holds glow
     if (judge) {
       for (const n of judge.activeHolds) {
-        const p = this.project(0, laneCenter(n.lane), look);
+        const p = this.project(0, this._laneCenter(n.lane), look);
         g.fillStyle = alpha(LANE_COLORS[n.lane], 0.25 + 0.2 * Math.sin(now / 50));
         g.beginPath(); g.ellipse(p.x, p.y - this.half * 0.06, this.half * 0.17, this.half * 0.07, 0, 0, Math.PI * 2); g.fill();
       }
@@ -219,7 +225,7 @@ export class Renderer {
     g.textAlign = 'center';
     for (const p of this.popups) {
       p.age += frameDt;
-      const pos = this.project(0, laneCenter(p.lane), look);
+      const pos = this.project(0, this._laneCenter(p.lane), look);
       g.globalAlpha = Math.max(0, 1 - p.age / 0.5);
       g.fillStyle = p.color;
       g.font = `700 ${Math.round(this.half * 0.07)}px ${THEME.font}`;
@@ -236,19 +242,20 @@ export class Renderer {
 
   /** Where flashes go on the highway: lane light beams, hit points, milestone text. */
   _flashGeometry(look, bottom) {
+    const side = this._laneEdge(this.lanes);
     const point = (lane) => (lane == null || lane === 'all'
       ? { x: this.cx, y: this.hitY, s: 1.4 }
-      : this.project(0, laneCenter(lane), look));
+      : this.project(0, this._laneCenter(lane), look));
     return {
       unit: this.half * 0.35,
       squash: 0.45,
       textAt: { x: this.cx, y: this.horizonY + (this.hitY - this.horizonY) * 0.38 },
       point,
-      allPoints: () => Array.from({ length: LANE_COUNT }, (_, l) => point(l)),
-      spread: (s) => ({ x: this.cx + (s.u * 2 - 1) * this.half * 0.9, y: this.hitY }),
+      allPoints: () => Array.from({ length: this.lanes }, (_, l) => point(l)),
+      spread: (s) => ({ x: this.cx + (s.u * 2 - 1) * side * this.half * 0.9, y: this.hitY }),
       beam: (g, lane, a, color) => {
         const wide = lane == null || lane === 'all';
-        const x0 = wide ? -1 : laneEdge(lane), x1 = wide ? 1 : laneEdge(lane + 1);
+        const x0 = wide ? -side : this._laneEdge(lane), x1 = wide ? side : this._laneEdge(lane + 1);
         this._quad(bottom, look * (wide ? 0.85 : 0.7), x0, x1, look);
         const grad = g.createLinearGradient(0, this.hitY, 0, this.horizonY);
         grad.addColorStop(0, alpha(color, a));
@@ -263,7 +270,7 @@ export class Renderer {
   // Lane targets are keycaps sitting on the hit line; pressing pushes them down.
   _drawTarget(lane, pressed, look) {
     const g = this.g;
-    const p = this.project(0, laneCenter(lane), look);
+    const p = this.project(0, this._laneCenter(lane), look);
     const laneW = (this.half * 2) / LANE_COUNT;
     const w = laneW * 0.76, h = laneW * 0.36, r = h * 0.3;
     const depth = h * 0.3;
@@ -301,7 +308,7 @@ export class Renderer {
   // Notes are small dyed tiles with a darker edge and a highlight strip.
   _drawGem(lane, dt, look, missed) {
     const g = this.g;
-    const p = this.project(dt, laneCenter(lane), look);
+    const p = this.project(dt, this._laneCenter(lane), look);
     const laneW = ((this.half * 2) / LANE_COUNT) * p.s;
     const w = laneW * 0.72, h = w * 0.34, d = h * 0.32, r = h * 0.32;
     const c = missed ? THEME.missed : LANE_COLORS[lane];
@@ -320,7 +327,7 @@ export class Renderer {
   // Lifts are hollow, see-through tiles with two arrows rising off them: let go here.
   _drawLift(lane, dt, look, missed) {
     const g = this.g;
-    const p = this.project(dt, laneCenter(lane), look);
+    const p = this.project(dt, this._laneCenter(lane), look);
     const laneW = ((this.half * 2) / LANE_COUNT) * p.s;
     const w = laneW * 0.72, h = w * 0.26, r = h * 0.4;
     const c = missed ? THEME.missed : LANE_COLORS[lane];
@@ -355,7 +362,7 @@ export class Renderer {
     const start = Math.max(held ? look * 0.011 : n.time - t, bottom); // held: from the key's top edge
     const end = Math.min(n.time + n.duration - t, look);
     if (end <= start) return;
-    const c = laneCenter(n.lane), color = dead ? THEME.missed : LANE_COLORS[n.lane];
+    const c = this._laneCenter(n.lane), color = dead ? THEME.missed : LANE_COLORS[n.lane];
     this._quad(start, end, c - 0.105, c + 0.105, look);
     g.fillStyle = alpha(color, dead ? 0.35 : held ? 0.8 : 0.45);
     g.fill();

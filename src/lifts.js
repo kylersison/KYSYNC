@@ -15,6 +15,7 @@ import { beatPosFn } from './rating.js';
 const LEVELS = {
   medium: { hold: 2, pairs: false },
   hard:   { hold: 1.5, pairs: true },
+  'pre-expert': { hold: 1.5, pairs: true },
   expert: { hold: 1, pairs: true },
 };
 const APART = 4;   // beats from one lift to the next, so they stay something special

@@ -4,7 +4,7 @@ import { LATE, LiveCharter, pickTempo } from '../src/liveChart.js';
 import { parseLink } from '../src/links.js';
 import { DIFFS } from '../src/analysis.js';
 import { Judge } from '../src/judge.js';
-import { DIFFICULTY_ORDER, INSTRUMENTS, chartFor } from '../src/constants.js';
+import { DIFFICULTY_ORDER, INSTRUMENTS, chartFor, lanesFor } from '../src/constants.js';
 import { BEAT, answer, chartLive, joined } from './fakeModel.js';
 
 const RATE = 44100;
@@ -147,6 +147,7 @@ function assertPlayable(steps, names = Object.keys(INSTRUMENTS)) {
         for (const n of chartFor(s, name)[d]) {
           // the game starts 14 s behind, and shows notes up to 1.6 s ahead
           if (i) assert.ok(s.at - n.time < 9, `${name} ${d}: ${n.time} came at ${s.at}`);
+          assert.ok(n.lane < lanesFor(d), `${name} ${d}: lane ${n.lane}`);
           assert.ok(n.time >= last, `${name} ${d}: ${n.time} after ${last}`);
           assert.ok(n.time - lanes[n.lane] > 0.06, `${name} ${d}: lane ${n.lane} is still down at ${n.time}`);
           if (n.time > last && d !== 'expert') {

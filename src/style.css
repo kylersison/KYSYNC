@@ -192,7 +192,9 @@ button.small:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(var(-
 
 .seg.two { grid-template-columns: repeat(2, 1fr); }
 .seg.five { grid-template-columns: repeat(5, 1fr); }
-.seg.five button { padding: 10px 6px; text-transform: none; }
+.seg.five button { padding: 10px 6px; }
+#instruments button { text-transform: none; }
+#diffs small { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; text-transform: none; opacity: 0.8; }
 /* Paste a link, and the steps to get it playing */
 .link-form { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: stretch; }
 .link-form input {

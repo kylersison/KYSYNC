@@ -1,6 +1,6 @@
 # KySync
 
-A keyboard rhythm game in the browser. Paste a song link, and KySync makes the notes while the song plays: five lanes on **D F J K L** scrolling down a perspective highway (in the style of an existing rhythm game), with hold notes, lift notes and four difficulties.
+A keyboard rhythm game in the browser. Paste a song link, and KySync makes the notes while the song plays: lanes on **D F J K** (and **L** on the top two difficulties) scrolling down a perspective highway (in the style of an existing rhythm game), with hold notes, lift notes and five difficulties.
 
 ## Run it
 
@@ -33,10 +33,10 @@ These services restrict recording and Spotify's developer rules don't allow game
 2. Tempo from autocorrelation, then BPM and beat phase fine-tuned, weighted toward bass hits so the grid locks onto the downbeat. Each stretch of the song votes on the tempo, so one odd section doesn't change it.
 3. Hits snapped to a 16th-note grid. How strong a hit is mixes overall loudness, the vocal and melody range, and sharpness, each compared with the few seconds around it, so a melody can stand out next to drums and a quiet verse still gets notes. A rhythm that repeats every bar or two gets a boost, so it's charted the same each time.
    Notes are then the set of hits worth the most together that keeps the minimum gap, on or off the beat (Easy stays on the beat). The very strongest downbeats become two-key chords.
-4. Lane by brightness: low sounds on the left, high sounds on the right.
+4. Lane by brightness: low sounds on the left, high sounds on the right. Easy, Medium and Hard have four lanes (D F J K), Pre-Expert and Expert have five.
 5. Holds: a note becomes a hold when the sound keeps ringing after it (loudness stays up and nothing hits hard) for at least 1–2 beats, depending on difficulty. Weak notes picked inside that stretch are folded into the hold, and something strong hitting ends it. Holds end on an 8th and leave half a beat before the next note; at most 45% of notes become holds.
 
-Last, some notes become **lifts**, which you hit by letting go (`src/lifts.js`): the end of a long hold when it falls on a beat or an 8th (Medium and up), and the last of a few notes on the same key, so you press one and let go on the next (Hard and Expert). They're at least a bar apart. The trained model below doesn't place lifts, so its charts get them the same way.
+Last, some notes become **lifts**, which you hit by letting go (`src/lifts.js`): the end of a long hold when it falls on a beat or an 8th (Medium and up), and the last of a few notes on the same key, so you press one and let go on the next (Hard and up). They're at least a bar apart. The trained model below doesn't place lifts, so its charts get them the same way.
 
 It assumes a steady tempo, so studio-recorded pop, rock, EDM and J-pop work best; live recordings or songs with tempo changes will drift.
 
@@ -44,7 +44,9 @@ It assumes a steady tempo, so studio-recorded pop, rock, EDM and J-pop work best
 
 **Instrument** in the menu picks what you play: Full song, Vocals, Lead, Bass or Drums. You always hear the whole song; the choice only changes which notes you play. Best scores are kept separately for each.
 
-- **Expert** is the model's own notes. The easier levels keep the ones it's surest of, with the same minimum gaps as above. Easy uses the middle three lanes and no chords, and Medium only has chords on the first beat of a bar.
+- **Expert** is the model's own notes. The easier levels keep the ones it's surest of, with the same minimum gaps as above. Easy has no chords, and Medium only has them on the first beat of a bar.
+- **Easy, Medium and Hard** use D F J K. The model writes for five lanes, so its notes are moved onto four in a way that keeps the melody's ups and downs.
+- **Pre-Expert** is for learning the L key: the same notes at the same pace as Hard, but on all five lanes, the way Expert has them.
 - **Full song** follows one instrument at a time: the singer, else the lead, else bass or drums. It changes on bar lines, and when that instrument rests for a bar or more, another one fills in until it's back (`src/ml/arrange.js`).
 
 These notes come from a trained model (next section). Without its files in `public/model/` the choice is hidden and the notes are made with the steps above. The same goes for any stretch of a song where the model fails or is still loading.
@@ -87,7 +89,7 @@ Edits are saved automatically. **Save this theme** adds it to your list, **Copy 
 
 | Key | |
 | --- | --- |
-| `D` `F` `J` `K` `L` | Lanes 1–5: press for a note, keep holding for a long one, let go for a lift (the see-through ones with arrows) |
+| `D` `F` `J` `K` `L` | Lanes 1–5 (`L` only on Pre-Expert and Expert): press for a note, keep holding for a long one, let go for a lift (the see-through ones with arrows) |
 | `Esc` | Pause / resume (3-2-1 countdown) |
 | `R` | Restart |
 | `Enter` | Play (menu), retry (results) |

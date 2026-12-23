@@ -12,6 +12,8 @@
 //
 // Pure functions, no DOM: runs in a Web Worker in the browser and in Node for tests.
 
+import { lanesFor } from './constants.js';
+
 const TARGET_RATE = 22050;
 const N = 1024;   // FFT size (~46 ms)
 const HOP = 256;  // ~11.6 ms
@@ -295,6 +297,8 @@ export function trackBeats(flux, bpm) {
 
 // ---------- 4. notes ----------
 
+const HARD = { subs: [0, 1, 2, 3], perBeat: 1.2, gap: 0.5, minSec: 0.15, w8: 0.9, w16: 0.75, tight: 0.05, big: true, hold: 1.25 };
+
 export const DIFFS = {
   // subs: allowed spots in a beat (0 = on the beat, 2 = 8th, 1 and 3 = 16ths)
   // perBeat: notes per beat to aim for; gap / minSec: least space between notes (beats / seconds)
@@ -303,7 +307,8 @@ export const DIFFS = {
   // big: chords allowed; hold: shortest gap (beats) after a note that can turn it into a hold
   easy:   { subs: [0],          perBeat: 0.42, gap: 1,    minSec: 0.4,  w8: 0,    w16: 0,    tight: 0,    big: false, hold: 2 },
   medium: { subs: [0, 1, 2, 3], perBeat: 0.85, gap: 0.5,  minSec: 0.22, w8: 0.95, w16: 0.75, tight: 0.1,  big: true,  hold: 1.5 },
-  hard:   { subs: [0, 1, 2, 3], perBeat: 1.2,  gap: 0.5,  minSec: 0.15, w8: 0.9,  w16: 0.75, tight: 0.05, big: true,  hold: 1.25 },
+  hard:   HARD,
+  'pre-expert': HARD, // the same notes as Hard, so the L key is the only new thing
   expert: { subs: [0, 1, 2, 3], perBeat: 1.5,  gap: 0.25, minSec: 0.08, w8: 0.95, w16: 0.8,  tight: 0,    big: true,  hold: 1 },
 };
 
@@ -515,17 +520,17 @@ export function buildCharts(flux, beats) {
     const bigCut = cfg.big ? strengths[Math.floor(strengths.length * 0.95)] ?? Infinity : Infinity;
     const isBig = (n) => n.sub === 0 && (n.beat - barPhase) % 4 === 0 && n.strength >= bigCut;
 
-    // Lane by brightness (centroid quantiles); easy uses the middle three lanes
+    // Lane by brightness (centroid quantiles)
     const cents = notes.map((n) => n.centroid).sort((a, b) => a - b);
-    const lanes = name === 'easy' ? 3 : 5;
+    const lanes = lanesFor(name);
     const q = Array.from({ length: lanes - 1 }, (_, i) => cents[Math.floor(((i + 1) / lanes) * cents.length)] ?? 0);
-    const laneOf = (c) => q.filter((x) => c > x).length + (lanes === 3 ? 1 : 0);
+    const laneOf = (c) => q.filter((x) => c > x).length;
     const hw = [];
     for (const n of addHolds(notes, slots, flux, beatLen, cfg)) {
       const lane = laneOf(n.centroid);
       hw.push({ time: round3(n.time), lane, duration: round3(n.hold) });
       // big hits are chords; a held chord holds both keys
-      if (isBig(n) && name !== 'easy') hw.push({ time: round3(n.time), lane: lane <= 2 ? lane + 2 : lane - 2, duration: round3(n.hold) });
+      if (isBig(n)) hw.push({ time: round3(n.time), lane: lane + 2 < lanes ? lane + 2 : lane - 2, duration: round3(n.hold) });
     }
     difficulties[name] = hw;
   }

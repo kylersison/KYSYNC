@@ -24,7 +24,10 @@ export const HOLD_RELEASE_GRACE = 0.10;
 export const COMBO_PER_MULT = 10;
 export const MAX_MULT = 4;
 
-export const DIFFICULTY_ORDER = ['easy', 'medium', 'hard', 'expert'];
+export const DIFFICULTY_ORDER = ['easy', 'medium', 'hard', 'pre-expert', 'expert'];
+
+/** Lanes a difficulty uses, from the left: D F J K, and L from Pre-Expert on. */
+export const lanesFor = (difficulty) => (difficulty === 'pre-expert' || difficulty === 'expert' ? LANE_COUNT : 4);
 
 // What you can play. Single instruments need the trained model (src/ml/).
 export const INSTRUMENTS = { full: 'Full song', vocals: 'Vocals', lead: 'Lead', bass: 'Bass', drums: 'Drums' };

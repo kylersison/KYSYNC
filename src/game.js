@@ -4,7 +4,7 @@
 // song's notes and length keep growing during the game.
 
 import {
-  LANE_COUNT, LANE_KEYS, DIFFICULTY_ORDER, INSTRUMENTS, LEAD_IN, RESUME_COUNTDOWN, chartFor,
+  LANE_COUNT, LANE_KEYS, DIFFICULTY_ORDER, INSTRUMENTS, LEAD_IN, RESUME_COUNTDOWN, chartFor, lanesFor,
 } from './constants.js';
 import { AudioEngine } from './audio.js';
 import { Judge } from './judge.js';
@@ -286,6 +286,7 @@ export class Game {
         judge: inGame ? this.judge : preview ? previewJudge(t, this.lookahead) : null,
         lookahead: inGame || preview ? this.lookahead : 1.4,
         keysDown: this.keysDown,
+        lanes: preview ? LANE_COUNT : lanesFor(this.settings.difficulty), // the theme screen shows every lane color
         bpm: chart ? chart.bpm : 90,
         offset: 0,
         beats: chart ? chart.beats : null,
@@ -433,7 +434,9 @@ export class Game {
     const diffs = $('#diffs');
     for (const d of DIFFICULTY_ORDER) {
       const b = document.createElement('button');
-      b.textContent = d;
+      const notes = document.createElement('small');
+      notes.textContent = `${lanesFor(d)} notes`;
+      b.append(d, notes);
       b.dataset.diff = d;
       b.addEventListener('click', () => {
         this.settings.difficulty = d;
@@ -470,6 +473,7 @@ export class Game {
     for (const b of document.querySelectorAll('#diffs button')) {
       b.classList.toggle('active', b.dataset.diff === s.difficulty);
     }
+    show($('#key-l'), lanesFor(s.difficulty) === LANE_COUNT);
     show($('#instrument-choice'), this.hasModel);
     for (const b of document.querySelectorAll('#instruments button')) {
       b.classList.toggle('active', b.dataset.instrument === s.instrument);

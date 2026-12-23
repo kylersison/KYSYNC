@@ -1,23 +1,26 @@
-// Turns what the model hears into charts to play: the full song and each instrument, at all
-// four levels.
+// Turns what the model hears into charts to play: the full song and each instrument, at every
+// level.
 //
 //   Expert      the model's own notes, lanes, chords and holds
 //   the others  Expert thinned with pickNotes (src/analysis.js): the notes the model is surest of,
-//               with the usual minimum gaps
+//               with the usual minimum gaps. Pre-Expert is Hard with the model's five lanes; up to
+//               Hard they're folded onto four (see fourLanes)
 //   full song   one instrument at a time, the way you'd follow a song by ear (see follow)
 //
 // Pure functions, no DOM. A song is charted in steps and a note that was handed out can't change,
 // so each step gets what the last one left behind (`leads`, `lines`) and carries on from there.
 
 import { DIFFS, addPull, pickNotes, round3 } from '../analysis.js';
-import { DIFFICULTY_ORDER, INSTRUMENTS, LANE_COUNT } from '../constants.js';
+import { DIFFICULTY_ORDER, INSTRUMENTS, LANE_COUNT, lanesFor } from '../constants.js';
 
 // How each easier level thins Expert. The gaps are those of the hand-written charter (DIFFS).
 // keep: share of Expert's notes to aim for; perBeat: most notes per beat, for very busy parts
+const HARD = { ...DIFFS.hard, keep: 0.8, perBeat: 1.6 };
 const LEVELS = {
   easy:   { ...DIFFS.easy, subs: [0, 2], w8: 0.6, keep: 0.35, perBeat: 0.5 },
   medium: { ...DIFFS.medium, keep: 0.55, perBeat: 1 },
-  hard:   { ...DIFFS.hard, keep: 0.8, perBeat: 1.6 },
+  hard:   HARD,
+  'pre-expert': HARD,
 };
 
 // Who you'd follow when several play at once. Each step down is big enough that someone who plays
@@ -175,31 +178,36 @@ function thin(onsets, level, grid, line) {
   const cands = onsets.filter((n) => cfg.subs.includes(n.sub)).map((n) => ({ ...n, pull: n.pull * (1 + STEADY * strong(n)) }));
   const kept = pickNotes(cands, cfg, beatLen, quota, from);
 
-  const lanes = level === 'easy' ? middleLanes(kept, onsets, beatLen, line) : kept.map((n) => keysOf(n, level, grid));
+  const keys = kept.map((n) => keysOf(n, level, grid));
+  const lanes = lanesFor(level) === LANE_COUNT ? keys : fourLanes(kept, keys, onsets, beatLen, line);
   return kept.flatMap((n, i) => {
     const room = (kept[i + 1]?.time ?? Infinity) - n.time - lift;
     return notesOf(n, lanes[i], fit(n.hold, room, beatLen));
   });
 }
 
-/** Hard keeps chords (two keys at most), Medium only on the first beat of a bar. Else the top note. */
+/** Hard and up keep chords (two keys at most), Medium only on the first beat of a bar, Easy none. Else the top note. */
 function keysOf({ lanes, beat, sub }, level, { firstBeat }) {
   const top = lanes.at(-1);
-  const chord = lanes.length > 1 && (level === 'hard' || (sub === 0 && (beat + firstBeat) % 4 === 0));
+  const chord = lanes.length > 1 && level !== 'easy' && (level !== 'medium' || (sub === 0 && (beat + firstBeat) % 4 === 0));
   return chord ? [lanes[0], top] : [top];
 }
 
-/** Five lanes onto the middle three: a step right stays a step right, a repeat stays a repeat. */
-function middleLanes(kept, onsets, beatLen, line) {
+/**
+ * Five lanes onto D F J K. A step right stays a step right and a repeat stays a repeat, so a run up
+ * to L still moves instead of piling up on K. A chord keeps its left key, and L becomes K.
+ * keys: the lanes to press for each kept note.
+ */
+function fourLanes(kept, keys, onsets, beatLen, line) {
   const before = onsets.find((n) => Math.abs(n.time - line.time) < beatLen * 0.1);
   let from = before?.lanes.at(-1), to = before ? line.lane : null;
-  return kept.map(({ lanes }) => {
-    const lane = lanes.at(-1);
-    const home = lane < 2 ? 1 : lane > 2 ? 3 : 2;
-    if (to == null) to = home;
+  return kept.map(({ lanes }, i) => {
+    const lane = lanes.at(-1), home = Math.min(3, lane);
+    const chord = keys[i].length > 1;
+    if (to == null || chord) to = Math.max(home, chord ? 1 : 0);
     else if (lane > from) to = Math.min(3, Math.max(to + 1, home));
-    else if (lane < from) to = Math.max(1, Math.min(to - 1, home));
+    else if (lane < from) to = Math.max(0, Math.min(to - 1, home));
     from = lane;
-    return [to];
+    return chord ? [Math.min(keys[i][0], to - 1), to] : [to];
   });
 }

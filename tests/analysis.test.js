@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spectralFlux, estimateTempo, trackBeats, buildCharts, DIFFS } from '../src/analysis.js';
+import { DIFFICULTY_ORDER } from '../src/constants.js';
 
 /** The whole pipeline on a full song. */
 function chartOf(samples, rate) {
@@ -55,8 +56,11 @@ test('charting finds the tempo and puts notes on the hits', () => {
   const meanErr = errs.reduce((a, b) => a + b, 0) / errs.length;
   assert.ok(meanErr < 0.01, `mean timing error ${(meanErr * 1000).toFixed(1)} ms`);
 
-  for (const d of ['easy', 'medium', 'hard', 'expert']) assert.ok(chart.difficulties[d].length > 10, d);
-  assert.ok(chart.difficulties.easy.every((n) => n.lane >= 1 && n.lane <= 3), 'easy uses the middle three lanes');
+  for (const d of DIFFICULTY_ORDER) {
+    assert.ok(chart.difficulties[d].length > 10, d);
+    const wanted = d === 'pre-expert' || d === 'expert' ? [0, 1, 2, 3, 4] : [0, 1, 2, 3];
+    assert.deepEqual([...new Set(chart.difficulties[d].map((n) => n.lane))].sort(), wanted, `${d} lanes`);
+  }
 });
 
 // A harder song: tempo drifts 116 → 128 BPM, loud off-beat hats, syncopated bass synth.
@@ -100,6 +104,8 @@ test('beat tracker follows tempo drift; easy notes sit on the beat', () => {
   const perBeat = (d) => chart.difficulties[d].length / beats.length;
   assert.ok(perBeat('easy') < 0.5, `easy ${perBeat('easy')}`);
   assert.ok(perBeat('easy') < perBeat('medium') && perBeat('medium') < perBeat('hard') && perBeat('hard') < perBeat('expert'));
+  const times = (d) => [...new Set(chart.difficulties[d].map((n) => n.time))];
+  assert.deepEqual(times('pre-expert'), times('hard'), 'pre-expert has the pace of hard');
 });
 
 // A pad that rings for most of each bar, with a soft snare tap on beat 4.

@@ -4,7 +4,7 @@
 import { DIFFICULTY_ORDER, INSTRUMENTS, chartFor } from './constants.js';
 import { playedParts } from './timeline.js';
 
-const SONGS = 200;       // most recent songs kept, about 5 KB each
+const SONGS = 200;       // most recent songs kept, about 6 KB each
 const SAME_LENGTH = 10;  // seconds; a bigger difference means an ad or something else was recorded
 
 /** `memory` with this song added. Parts are stored as [start, end, start, end, …] in tenths of a second. */
