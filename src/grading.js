@@ -1,4 +1,4 @@
-// Accuracy and grades. Shared by the highway and drum judges and the results screen.
+// Accuracy and grades. Shared by the judge and the results screen.
 //
 // Accuracy: each note is worth its timing weight (perfect 1, great 0.7, good 0.4, miss 0),
 // and each hold's tail is worth another half note, scaled by how much of it you held.

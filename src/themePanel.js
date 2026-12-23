@@ -12,7 +12,8 @@ const COLORS = [
     ['ink', 'Text & lines'], ['accent', 'Accent'], ['missed', 'Missed notes'],
   ] },
   { group: 'Highway lanes', items: [0, 1, 2, 3, 4].map((i) => [`lanes.${i}`, 'DFJKL'[i]]) },
-  { group: 'Drum', items: [['don', 'Don (center)'], ['ka', 'Ka (rim)'], ['roll', 'Drumroll'], ['wood', 'Drum body']] },
+  // Perfect uses the accent. The keys are old drum mode names, kept so saved themes still work.
+  { group: 'Hit ratings', items: [['ka', 'Great'], ['roll', 'Good'], ['don', 'Miss']] },
 ];
 
 const get = (t, key) => (key.startsWith('lanes.') ? t.lanes[+key.slice(6)] : t[key]);
@@ -134,9 +135,6 @@ export function initThemePanel(game) {
   // ---- buttons ----
   $('#open-theme').addEventListener('click', () => game.openThemes());
   $('#t-done').addEventListener('click', () => game.closeThemes());
-  for (const b of document.querySelectorAll('#t-preview button')) {
-    b.addEventListener('click', () => $(`#modes button[data-mode="${b.dataset.mode}"]`).click());
-  }
   $('#t-save').addEventListener('click', () => {
     const base = themes.current.name.replace(/ \(edited\)$/, '');
     const name = prompt('Name this theme:', themes.current.id === 'custom' ? `My ${base}` : `${base} copy`);

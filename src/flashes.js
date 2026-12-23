@@ -1,17 +1,17 @@
 // Dopamine flashes, light-and-glow style, kept to a medium strength so they reward
-// without getting in the way. Shared by both modes; each renderer supplies the geometry.
+// without getting in the way. The renderer supplies the geometry.
 //
 // Triggers:
 //   combo milestones   every 50 combo        wide light across the play area + "100 COMBO"
 //   multiplier ups     ×2, ×3, ×4            wide light + "×3" (vermilion at ×4)
 //   perfect streaks    every 10 perfects     light up the lane + "10 PERFECT"
-//   holds / big notes  a hold kept to the end, or a big drum note hit with both hands
+//   holds              a hold kept to the end
 //
 // Beams are drawn under the notes so notes stay readable; bursts, sparks and text on top.
 // Beams and bursts are additive ('lighter'), so they brighten the paper like light would
 // instead of staining it with dye.
 
-import { THEME, LANE_COLORS, DRUM_COLORS, GRADE_STYLE, rgba, mix } from './theme.js';
+import { THEME, LANE_COLORS, GRADE_STYLE, rgba, mix } from './theme.js';
 import { MAX_MULT } from './constants.js';
 
 const COMBO_STEP = 50;
@@ -30,7 +30,7 @@ export class Flashes {
     this.combo = judge ? judge.combo : 0;
     this.mult = judge ? judge.multiplier : 1;
     this.perfectRun = 0;
-    this.beams = [];   // { lane (null = wide), color, age, life, strength }
+    this.beams = [];   // { lane ('all' = wide), color, age, life, strength }
     this.bursts = [];  // { lane, color, age, life, size }
     this.sparks = [];  // { lane, x, y (px offsets from the hit point), vx, vy, color, age, life }
     this.text = null;  // { text, color, age, life }
@@ -49,17 +49,13 @@ export class Flashes {
       if (e.type === 'hit') {
         this.perfectRun = e.grade === 'perfect' ? this.perfectRun + 1 : 0;
         if (this.perfectRun > 0 && this.perfectRun % PERFECT_STEP === 0) {
-          const lane = e.lane ?? null;
-          const color = lane != null ? LANE_COLORS[lane] : GRADE_STYLE.perfect.color;
-          this._lane(lane, color, 0.8);
+          this._lane(e.lane, LANE_COLORS[e.lane], 0.8);
           say(`${this.perfectRun} PERFECT`, GRADE_STYLE.perfect.color, 1);
         }
       } else if (e.type === 'miss') {
         this.perfectRun = 0;
       } else if (e.type === 'holdDone') {
         this._lane(e.lane, LANE_COLORS[e.lane], 0.7);
-      } else if (e.type === 'bigBonus') {
-        this._lane(null, DRUM_COLORS[e.kind], 0.7, true);
       }
     }
 
@@ -106,12 +102,12 @@ export class Flashes {
     }
   }
 
-  /** One lane (or the drum target when lane is null) lights up. */
-  _lane(lane, color, strength, big = false) {
+  /** One lane lights up. */
+  _lane(lane, color, strength) {
     if (!this.enabled) return;
     this.beams.push({ lane, color, age: 0, life: 0.45, strength });
-    this.bursts.push({ lane, color, age: 0, life: 0.4, size: big ? 1.4 : 1 });
-    this._sparks(lane, color, big ? 16 : 10, 30);
+    this.bursts.push({ lane, color, age: 0, life: 0.4, size: 1 });
+    this._sparks(lane, color, 10, 30);
   }
 
   /** The whole play area lights up. */
@@ -123,8 +119,8 @@ export class Flashes {
   }
 
   /**
-   * Under the notes. geo.beam(g, lane, alpha, color) fills a lane (or 'all', or null for
-   * the drum target) with a fading light; the renderer knows the shape.
+   * Under the notes. geo.beam(g, lane, alpha, color) fills a lane (or 'all') with a
+   * fading light; the renderer knows the shape.
    */
   drawUnder(g, geo) {
     if (!this.enabled || !this.beams.length) return;

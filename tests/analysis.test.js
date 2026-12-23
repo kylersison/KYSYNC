@@ -1,7 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { autoChart } from '../src/analysis.js';
-import { normalizeChart } from '../src/chart.js';
+import { spectralFlux, estimateTempo, trackBeats, buildCharts } from '../src/analysis.js';
+
+/** The whole pipeline on a full song. */
+function chartOf(samples, rate) {
+  const flux = spectralFlux(samples, rate);
+  return buildCharts(flux, trackBeats(flux, estimateTempo(flux).bpm));
+}
 
 // Synthesize a drum loop: kick on every beat, snare on 2 and 4, closed hats on 8ths.
 function drumLoop({ bpm, offset, seconds, rate = 44100 }) {
@@ -28,39 +33,30 @@ function drumLoop({ bpm, offset, seconds, rate = 44100 }) {
   return { samples: out, kicks, snares, rate };
 }
 
-test('auto-chart finds tempo, beat phase and don/ka', () => {
+test('charting finds the tempo and puts notes on the hits', () => {
   const bpm = 124, offset = 0.37;
   const { samples, kicks, snares, rate } = drumLoop({ bpm, offset, seconds: 40 });
-  const raw = autoChart([samples], rate, { title: 'Loop' });
+  const chart = chartOf(samples, rate);
 
-  assert.ok(Math.abs(raw.bpm - bpm) < 0.5, `bpm ${raw.bpm}`);
+  assert.ok(Math.abs(chart.bpm - bpm) < 0.5, `bpm ${chart.bpm}`);
   const beat = 60 / bpm;
-  const phaseErr = Math.abs(((raw.offset - offset + beat / 2) % beat + beat) % beat - beat / 2);
-  assert.ok(phaseErr < 0.015, `offset ${raw.offset} (err ${phaseErr})`);
+  const phaseErr = Math.abs(((chart.beats[0] - offset + beat / 2) % beat + beat) % beat - beat / 2);
+  assert.ok(phaseErr < 0.015, `first beat ${chart.beats[0]} (err ${phaseErr})`);
 
-  const chart = normalizeChart(raw);
-  const drum = chart.drum.expert;
+  const notes = chart.difficulties.expert;
   const near = (list, t) => list.some((x) => Math.abs(x - t) < 0.03);
-  const kickNotes = drum.filter((n) => near(kicks, n.time));
-  const snareNotes = drum.filter((n) => near(snares, n.time));
+  const kickNotes = notes.filter((n) => near(kicks, n.time));
+  const snareNotes = notes.filter((n) => near(snares, n.time));
   assert.ok(kickNotes.length > kicks.length * 0.8, `kicks found ${kickNotes.length}/${kicks.length}`);
   assert.ok(snareNotes.length > snares.length * 0.8, `snares found ${snareNotes.length}/${snares.length}`);
-  const donRate = kickNotes.filter((n) => n.type.toLowerCase().includes('don')).length / kickNotes.length;
-  const kaRate = snareNotes.filter((n) => n.type.toLowerCase().includes('ka')).length / snareNotes.length;
-  assert.ok(donRate > 0.9, `kicks as don: ${donRate}`);
-  assert.ok(kaRate > 0.9, `snares as ka: ${kaRate}`);
-
   // timing accuracy of placed notes vs. true hits
   const errs = [...kickNotes, ...snareNotes].map((n) =>
     Math.min(...[...kicks, ...snares].map((x) => Math.abs(x - n.time))));
   const meanErr = errs.reduce((a, b) => a + b, 0) / errs.length;
   assert.ok(meanErr < 0.01, `mean timing error ${(meanErr * 1000).toFixed(1)} ms`);
 
-  // every difficulty has notes
-  for (const d of ['easy', 'medium', 'hard', 'expert']) {
-    assert.ok(chart.drum[d].length > 10, `drum ${d}`);
-    assert.ok(chart.difficulties[d].length > 10, `highway ${d}`);
-  }
+  for (const d of ['easy', 'medium', 'hard', 'expert']) assert.ok(chart.difficulties[d].length > 10, d);
+  assert.ok(chart.difficulties.easy.every((n) => n.lane >= 1 && n.lane <= 3), 'easy uses the middle three lanes');
 });
 
 // A harder song: tempo drifts 116 → 128 BPM, loud off-beat hats, syncopated bass synth.
@@ -89,21 +85,20 @@ function driftingSong({ seconds = 50, rate = 44100 } = {}) {
 
 test('beat tracker follows tempo drift; easy notes sit on the beat', () => {
   const { samples, beats, rate } = driftingSong();
-  const raw = autoChart([samples], rate, {});
+  const chart = chartOf(samples, rate);
   const nearest = (list, x) => list.reduce((m, y) => Math.min(m, Math.abs(y - x)), Infinity);
 
-  const tracked = raw.beats.filter((b) => b > 1.5 && b < 48);
+  const tracked = chart.beats.filter((b) => b > 1.5 && b < 48);
   const onBeat = tracked.filter((b) => nearest(beats, b) < 0.025).length / tracked.length;
   assert.ok(onBeat > 0.9, `tracked beats on true beats: ${onBeat}`);
 
-  const chart = normalizeChart(raw);
   for (const d of ['easy', 'medium']) {
-    const notes = chart.drum[d];
+    const notes = chart.difficulties[d];
     const ok = notes.filter((n) => nearest(beats, n.time) < 0.03).length / notes.length;
     assert.ok(ok > 0.9, `${d} notes on beats: ${ok}`);
   }
   // Density: easy well under one note per beat, expert the densest
-  const perBeat = (d) => chart.drum[d].length / beats.length;
+  const perBeat = (d) => chart.difficulties[d].length / beats.length;
   assert.ok(perBeat('easy') < 0.5, `easy ${perBeat('easy')}`);
   assert.ok(perBeat('easy') < perBeat('medium') && perBeat('medium') < perBeat('hard') && perBeat('hard') < perBeat('expert'));
 });
@@ -140,7 +135,7 @@ function padSong({ bpm, seconds, rate = 44100 }) {
 test('ringing notes become holds, drum hits do not', () => {
   const bpm = 100;
   const { samples, pads, rate } = padSong({ bpm, seconds: 30 });
-  const chart = normalizeChart(autoChart([samples], rate, { title: 'Pad' }));
+  const chart = chartOf(samples, rate);
   const beat = 60 / bpm;
   for (const diff of ['medium', 'hard', 'expert']) {
     const hw = chart.difficulties[diff];
@@ -151,7 +146,7 @@ test('ringing notes become holds, drum hits do not', () => {
   }
 
   const loop = drumLoop({ bpm: 124, offset: 0.37, seconds: 30 });
-  const drums = normalizeChart(autoChart([loop.samples], loop.rate, { title: 'Loop' })).difficulties.expert;
+  const drums = chartOf(loop.samples, loop.rate).difficulties.expert;
   const holdShare = drums.filter((n) => n.duration > 0).length / drums.length;
   assert.ok(holdShare < 0.1, `drum loop hold share ${holdShare}`);
 });

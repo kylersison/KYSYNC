@@ -1,9 +1,9 @@
-// In-game readouts shared by both modes:
+// In-game readouts:
 //   - score that counts up instead of jumping, with accuracy and a live grade under it
 //   - streak bar: 10 pips toward the next multiplier, full and dyed once you're at the max
 //   - judgement tally: perfect / great / good / miss counts that bump when they change
 //   - timing meter: where your recent hits landed, early vs late, with the hit windows
-// Each renderer owns one Hud and calls consume() with the judge's events before draining them.
+// The renderer owns one Hud and calls consume() with the judge's events before draining them.
 
 import { WINDOWS, COMBO_PER_MULT, MAX_MULT } from './constants.js';
 import { THEME, LANE_COLORS, GRADE_STYLE, rgba, roundRect } from './theme.js';
@@ -165,24 +165,17 @@ export class Hud {
     });
   }
 
-  /**
-   * Hit timing meter. vertical: early at the top (notes fall down the highway).
-   * Horizontal: `earlySide` 'right' when notes scroll right → left (drum mode).
-   */
-  drawTiming(g, cx, cy, length, { vertical = false, earlySide = 'left' } = {}) {
+  /** Hit timing meter: early at the top, since notes fall down the highway. */
+  drawTiming(g, cx, cy, length) {
     const span = WINDOWS.good;
     const thick = 12;
-    // early (negative delta) → toward the early side
-    const sign = vertical ? 1 : earlySide === 'right' ? -1 : 1;
-    const at = (delta) => (delta / span) * (length / 2) * sign;
+    const at = (delta) => (delta / span) * (length / 2);
     const band = (lo, hi, color, a) => {
-      const p0 = at(lo), p1 = at(hi);
-      const a0 = Math.min(p0, p1), len = Math.abs(p1 - p0);
+      const top = cy + at(lo), len = at(hi) - at(lo);
       // paper first so each band shows its own dye instead of the ones under it
       for (const fill of [THEME.paperLight, rgba(color, a)]) {
         g.fillStyle = fill;
-        if (vertical) g.fillRect(cx - thick / 2, cy + a0, thick, len);
-        else g.fillRect(cx + a0, cy - thick / 2, len, thick);
+        g.fillRect(cx - thick / 2, top, thick, len);
       }
     };
     band(-WINDOWS.good, WINDOWS.good, GRADE_STYLE.good.color, 0.4);
@@ -190,15 +183,14 @@ export class Hud {
     band(-WINDOWS.perfect, WINDOWS.perfect, GRADE_STYLE.perfect.color, 0.42);
     g.strokeStyle = THEME.inkFaint;
     g.lineWidth = 1;
-    if (vertical) g.strokeRect(cx - thick / 2, cy - length / 2, thick, length);
-    else g.strokeRect(cx - length / 2, cy - thick / 2, length, thick);
+    g.strokeRect(cx - thick / 2, cy - length / 2, thick, length);
 
     // center line + frame
     g.strokeStyle = THEME.ink;
     g.lineWidth = 2;
     g.beginPath();
-    if (vertical) { g.moveTo(cx - thick, cy); g.lineTo(cx - thick / 2, cy); g.moveTo(cx + thick / 2, cy); g.lineTo(cx + thick, cy); }
-    else { g.moveTo(cx, cy - thick); g.lineTo(cx, cy - thick / 2); g.moveTo(cx, cy + thick / 2); g.lineTo(cx, cy + thick); }
+    g.moveTo(cx - thick, cy); g.lineTo(cx - thick / 2, cy);
+    g.moveTo(cx + thick / 2, cy); g.lineTo(cx + thick, cy);
     g.stroke();
 
     // recent hits as ink ticks, newest boldest
@@ -210,7 +202,7 @@ export class Hud {
       g.lineWidth = newest ? 3 : 2;
       g.beginPath();
       const r = thick * (newest ? 1.05 : 0.75);
-      if (vertical) { g.moveTo(cx - r, cy + p); g.lineTo(cx + r, cy + p); } else { g.moveTo(cx + p, cy - r); g.lineTo(cx + p, cy + r); }
+      g.moveTo(cx - r, cy + p); g.lineTo(cx + r, cy + p);
       g.stroke();
     }
 
@@ -220,13 +212,8 @@ export class Hud {
       const p = at(Math.max(-span, Math.min(span, mean)));
       g.fillStyle = THEME.ink;
       g.beginPath();
-      if (vertical) {
-        const x = cx + thick / 2 + 3;
-        g.moveTo(x, cy + p); g.lineTo(x + 7, cy + p - 5); g.lineTo(x + 7, cy + p + 5);
-      } else {
-        const y = cy + thick / 2 + 3;
-        g.moveTo(cx + p, y); g.lineTo(cx + p - 5, y + 7); g.lineTo(cx + p + 5, y + 7);
-      }
+      const x = cx + thick / 2 + 3;
+      g.moveTo(x, cy + p); g.lineTo(x + 7, cy + p - 5); g.lineTo(x + 7, cy + p + 5);
       g.fill();
     }
 
@@ -234,17 +221,9 @@ export class Hud {
     g.fillStyle = THEME.inkSoft;
     g.font = `600 10px ${THEME.font}`;
     g.textBaseline = 'middle';
-    if (vertical) {
-      g.textAlign = 'center';
-      g.fillText('EARLY', cx, cy - length / 2 - 10);
-      g.fillText('LATE', cx, cy + length / 2 + 10);
-    } else {
-      const early = earlySide === 'right' ? 1 : -1;
-      g.textAlign = early > 0 ? 'left' : 'right';
-      g.fillText('EARLY', cx + early * (length / 2 + 8), cy);
-      g.textAlign = early > 0 ? 'right' : 'left';
-      g.fillText('LATE', cx - early * (length / 2 + 8), cy);
-    }
+    g.textAlign = 'center';
+    g.fillText('EARLY', cx, cy - length / 2 - 10);
+    g.fillText('LATE', cx, cy + length / 2 + 10);
 
     // last off-center hit: "EARLY −52 ms"
     if (this.lastLabel) {
@@ -254,8 +233,7 @@ export class Hud {
       g.font = `700 12px ${THEME.font}`;
       g.textAlign = 'center';
       const text = `${l.text} ${l.ms > 0 ? '+' : ''}${l.ms} ms`;
-      if (vertical) g.fillText(text, cx, cy + length / 2 + 28);
-      else g.fillText(text, cx, cy + thick + 20);
+      g.fillText(text, cx, cy + length / 2 + 28);
       g.globalAlpha = 1;
     }
     g.textBaseline = 'alphabetic';

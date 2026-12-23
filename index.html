@@ -13,7 +13,7 @@
   <body>
     <canvas id="game"></canvas>
 
-    <!-- Main menu: two columns on wide screens (song picking | play settings) -->
+    <!-- Main menu: the song link on top, settings under it -->
     <div id="menu" class="overlay">
       <div class="panel menu-panel">
         <header class="menu-head">
@@ -22,7 +22,7 @@
               <h1 class="logo">KY<span>SYNC</span></h1>
               <span class="seal" aria-hidden="true">拍</span>
             </div>
-            <p class="tagline">keyboard rhythm prototype</p>
+            <p class="tagline">paste a song, play it</p>
           </div>
           <button id="open-theme" class="small theme-btn" title="Colors, brightness and scenery">
             <span class="theme-dots" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -30,82 +30,47 @@
           </button>
         </header>
 
-        <div class="menu-cols">
-          <div class="menu-col">
-            <section>
-              <h2>Mode</h2>
-              <div id="modes" class="seg two">
-                <button data-mode="drum">Drum</button>
-                <button data-mode="highway">Highway</button>
-              </div>
-            </section>
+        <section>
+          <h2><label for="link-input">Song link</label></h2>
+          <form id="link-form" class="link-form">
+            <input id="link-input" type="text" inputmode="url" placeholder="Paste a Spotify, YouTube or Apple Music link" autocomplete="off" autofocus />
+            <button class="primary">Play</button>
+          </form>
+          <p id="link-status" class="hint" role="status"></p>
+        </section>
 
-            <section>
-              <h2>Song</h2>
-              <div id="song-list"></div>
-              <label class="add-song">
-                <input id="audio-file" type="file" accept="audio/*" hidden />
-                <span class="add-btn">+ Add a song</span>
-                <span class="hint">MP3, WAV, M4A or OGG. Charted automatically; split it into instruments after.</span>
-              </label>
-              <label class="add-song">
-                <input id="stem-folder" type="file" webkitdirectory multiple hidden />
-                <span class="add-btn">+ Add stems</span>
-                <span class="hint">A folder of stems (Demucs, UVR…) named vocals, drums, bass, other, guitar, piano.</span>
-              </label>
-              <details class="custom">
-                <summary>Use a hand-made chart instead</summary>
-                <label>Chart JSON <input id="chart-file" type="file" accept=".json,application/json" /></label>
-                <p class="hint">Pick the chart first, then add the song's audio.</p>
-              </details>
-              <p id="custom-status" class="hint"></p>
-            </section>
-          </div>
+        <section>
+          <h2>Difficulty</h2>
+          <div id="diffs" class="seg"></div>
+        </section>
 
-          <div class="menu-col">
-            <section id="instrument-section" class="hidden">
-              <h2>Instrument</h2>
-              <div id="instruments" class="seg inst"></div>
-            </section>
-
-            <section>
-              <h2>Difficulty</h2>
-              <div id="diffs" class="seg"></div>
-            </section>
-
-            <div class="row">
-              <section>
-                <h2>Note speed <span id="speed-label" class="val"></span></h2>
-                <input id="speed" type="range" min="1" max="3" step="0.25" />
-              </section>
-              <section>
-                <h2>Audio offset <span id="offset-label" class="val"></span></h2>
-                <div class="offset">
-                  <button id="offset-down" class="small">−5</button>
-                  <button id="offset-up" class="small">+5</button>
-                  <button id="calibrate" class="small">Calibrate</button>
-                </div>
-              </section>
+        <div class="row">
+          <section>
+            <h2>Note speed <span id="speed-label" class="val"></span></h2>
+            <input id="speed" type="range" min="1" max="3" step="0.25" aria-label="Note speed" />
+          </section>
+          <section>
+            <h2>Volume <span class="val volume-label"></span></h2>
+            <input id="volume" class="volume-slider" type="range" min="0" max="100" step="1" aria-label="Volume" />
+          </section>
+          <section>
+            <h2>Audio offset <span id="offset-label" class="val"></span></h2>
+            <div class="offset">
+              <button id="offset-down" class="small">−5</button>
+              <button id="offset-up" class="small">+5</button>
+              <button id="calibrate" class="small">Calibrate</button>
             </div>
-
-            <section>
-              <h2>Volume <span class="val volume-label"></span></h2>
-              <input id="volume" class="volume-slider" type="range" min="0" max="100" step="1" />
-            </section>
-
-            <section>
-              <h2>Hit flashes</h2>
-              <div id="flash-toggle" class="seg two">
-                <button data-flash="on">On</button>
-                <button data-flash="off">Off</button>
-              </div>
-            </section>
-
-            <button id="play" class="primary">Play</button>
-            <p class="keys" data-for-mode="drum"><kbd>D</kbd><kbd>K</kbd> rim (ka) &nbsp;·&nbsp; <kbd>F</kbd><kbd>J</kbd> center (don) &nbsp;·&nbsp; <kbd>Esc</kbd> pause &nbsp;·&nbsp; <kbd>R</kbd> restart</p>
-            <p class="keys" data-for-mode="highway"><kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd> hit &nbsp;·&nbsp; <kbd>Esc</kbd> pause &nbsp;·&nbsp; <kbd>R</kbd> restart</p>
-          </div>
+          </section>
+          <section>
+            <h2>Hit flashes</h2>
+            <div id="flash-toggle" class="seg two">
+              <button data-flash="on">On</button>
+              <button data-flash="off">Off</button>
+            </div>
+          </section>
         </div>
+
+        <p class="keys"><kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd> hit &nbsp;·&nbsp; <kbd>Esc</kbd> pause &nbsp;·&nbsp; <kbd>R</kbd> restart</p>
       </div>
     </div>
 
@@ -115,10 +80,6 @@
         <header class="theme-head">
           <h2 class="big">Theme</h2>
           <div class="theme-head-actions">
-            <div id="t-preview" class="seg two" title="Preview the theme in this mode (hold your lane keys to see pressed keys)">
-              <button data-mode="drum">Drum</button>
-              <button data-mode="highway">Highway</button>
-            </div>
             <button id="t-done" class="small">Done</button>
           </div>
         </header>
@@ -156,8 +117,20 @@
       </div>
     </div>
 
-    <div id="loading" class="overlay hidden">
-      <div class="panel slim"><p id="loading-text">Loading song…</p><div class="loading-bar"><div id="loading-fill"></div></div></div>
+    <!-- Playing from a link: share the player window, press play there, come back -->
+    <div id="link" class="overlay hidden">
+      <div class="panel link-panel">
+        <h2 id="link-title" class="big"></h2>
+        <ol id="link-steps" class="link-steps" data-step="connect">
+          <li data-on="connect">Click <b>Connect</b>, pick the song's tab, then <b>Share with audio</b>.</li>
+          <li data-on="play">Press play in the player window. It stays silent; you'll hear the song here.</li>
+          <li data-on="wait">Click back on this page. The game starts by itself.</li>
+        </ol>
+        <button id="link-connect" class="primary">Connect</button>
+        <div class="loading-bar"><div id="link-fill"></div></div>
+        <p id="link-message" class="hint center" role="status"></p>
+        <button id="link-cancel">Cancel</button>
+      </div>
     </div>
 
     <div id="pause" class="overlay hidden">
@@ -169,6 +142,7 @@
         </div>
         <button id="p-resume" class="primary">Resume</button>
         <button id="p-restart">Restart</button>
+        <button id="p-finish">End song and see results</button>
         <button id="p-quit">Quit to menu</button>
       </div>
     </div>

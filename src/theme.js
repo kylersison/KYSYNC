@@ -86,42 +86,6 @@ export function roundRect(g, x, y, w, h, r) {
   g.closePath();
 }
 
-// Drum (Taiko) colors
-export const DRUM_COLORS = {
-  don: '#c0442e',   // vermilion: center hits
-  ka: '#2c4f7c',    // indigo: rim hits
-  roll: '#c99a22',  // yamabuki gold: drumrolls
-  wood: '#8a6a45',
-};
-
-/** A keycap: colored base, paper top that sinks when pressed. (cx, cy) is the top's center. */
-export function drawKeycap(g, cx, cy, w, h, color, pressed, label, font) {
-  const r = h * 0.3, depth = h * 0.3, sink = pressed ? depth * 0.7 : 0;
-  const x = cx - w / 2, y = cy - h / 2;
-  g.fillStyle = THEME.shadow;
-  roundRect(g, x + 1, y + depth + 3, w, h, r); g.fill();
-  g.fillStyle = shade(color, -0.18);
-  roundRect(g, x, y + depth, w, h, r); g.fill();
-  roundRect(g, x, y + sink, w, h, r);
-  g.fillStyle = pressed ? color : THEME.paperLight;
-  g.fill();
-  g.lineWidth = 2;
-  g.strokeStyle = color;
-  g.stroke();
-  if (!pressed) {
-    g.fillStyle = THEME.gloss;
-    roundRect(g, x + w * 0.12, y + 3, w * 0.76, h * 0.14, h * 0.07); g.fill();
-  }
-  if (label) {
-    g.fillStyle = pressed ? THEME.paperLight : color;
-    g.font = `700 ${Math.round(h * 0.5)}px ${font || THEME.font}`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText(label, cx, cy + sink + 1);
-    g.textBaseline = 'alphabetic';
-  }
-}
-
 /**
  * The big count in the play area: the lead-in before a song starts (t < 0), or the
  * 3-2-1 after unpausing (state.countdown = seconds left). The resume count sits on a
@@ -157,8 +121,8 @@ export function drawCountdown(g, state, x, y, h) {
 }
 
 /**
- * Swap in a theme's colors (all '#rrggbb'). Everything that draws reads THEME, LANE_COLORS,
- * DRUM_COLORS and GRADE_STYLE at draw time, so changes show up on the next frame.
+ * Swap in a theme's colors (all '#rrggbb'). Everything that draws reads THEME, LANE_COLORS
+ * and GRADE_STYLE at draw time, so changes show up on the next frame.
  */
 export function applyThemeColors(t) {
   const dark = luminance(t.bg) < 0.35;
@@ -177,7 +141,6 @@ export function applyThemeColors(t) {
     grain: t.grain,
   });
   LANE_COLORS.splice(0, LANE_COLORS.length, ...t.lanes);
-  Object.assign(DRUM_COLORS, { don: t.don, ka: t.ka, roll: t.roll, wood: t.wood });
   GRADE_STYLE.perfect.color = t.accent;
   GRADE_STYLE.great.color = t.ka;
   GRADE_STYLE.good.color = t.roll;

@@ -1,9 +1,10 @@
 // Themes: presets, your saved custom themes, and applying one to both the canvas and the menus.
 //
 // A theme is plain data, every color '#rrggbb':
-//   { name, bg, surface, cap, ink, accent, missed, lanes: [5], don, ka, roll, wood, grain, brightness }
-//   bg = page/paper, surface = highway & drum lane, cap = keycap tops & panels,
-//   ink = text & lines, grain = paper texture 0..1, brightness = whole-screen dimmer 0.5..1.
+//   { name, bg, surface, cap, ink, accent, missed, lanes: [5], don, ka, roll, grain, brightness }
+//   bg = page/paper, surface = highway, cap = keycap tops & panels,
+//   ink = text & lines, grain = paper texture 0..1, brightness = whole-screen dimmer 0.5..1,
+//   ka / roll / don = Great / Good / Miss (old drum mode names, kept so saved themes still work).
 
 import { THEME, applyThemeColors, makePaper, rgbOf, rgba, mix, shade, luminance } from './theme.js';
 
@@ -12,37 +13,37 @@ export const PRESETS = [
     id: 'washi', name: 'Washi', note: 'Warm paper, the original',
     bg: '#ebdfc4', surface: '#ddcfae', cap: '#f6efe0', ink: '#2a2722', accent: '#2f5a3c', missed: '#b9ae97',
     lanes: ['#2f6b45', '#c0442e', '#c99a22', '#2c4f7c', '#d0702c'],
-    don: '#c0442e', ka: '#2c4f7c', roll: '#c99a22', wood: '#8a6a45', grain: 1, brightness: 1,
+    don: '#c0442e', ka: '#2c4f7c', roll: '#c99a22', grain: 1, brightness: 1,
   },
   {
     id: 'lamplight', name: 'Lamplight', note: 'Dimmer paper, less glare',
     bg: '#b8ac92', surface: '#aa9e83', cap: '#cdc2ab', ink: '#2b2620', accent: '#2e5a3b', missed: '#918670',
     lanes: ['#2b6140', '#a83c29', '#a37b17', '#2a4a73', '#b0602a'],
-    don: '#a83c29', ka: '#2a4a73', roll: '#a37b17', wood: '#6f5537', grain: 0.7, brightness: 1,
+    don: '#a83c29', ka: '#2a4a73', roll: '#a37b17', grain: 0.7, brightness: 1,
   },
   {
     id: 'sumi', name: 'Sumi', note: 'Dark ink, warm and soft',
     bg: '#1c1a17', surface: '#25221e', cap: '#322e28', ink: '#e3d9c6', accent: '#82b08b', missed: '#4f493f',
     lanes: ['#6fae83', '#d9755e', '#d8b25a', '#7096c6', '#dc8f57'],
-    don: '#d9755e', ka: '#7096c6', roll: '#d8b25a', wood: '#5c4a36', grain: 0.4, brightness: 1,
+    don: '#d9755e', ka: '#7096c6', roll: '#d8b25a', grain: 0.4, brightness: 1,
   },
   {
     id: 'yoru', name: 'Yoru', note: 'Night blue, cool and calm',
     bg: '#141a24', surface: '#1a2230', cap: '#263044', ink: '#d6dde8', accent: '#8ab4dc', missed: '#3e4757',
     lanes: ['#6cbf9b', '#e07a7a', '#e2c06a', '#7aa7e8', '#c99ae6'],
-    don: '#e07a7a', ka: '#7aa7e8', roll: '#e2c06a', wood: '#3f4a5e', grain: 0.25, brightness: 1,
+    don: '#e07a7a', ka: '#7aa7e8', roll: '#e2c06a', grain: 0.25, brightness: 1,
   },
   {
     id: 'matcha', name: 'Matcha', note: 'Muted green, low contrast',
     bg: '#272d27', surface: '#2e352e', cap: '#3b433a', ink: '#dfe4d4', accent: '#a7c58b', missed: '#525a4f',
     lanes: ['#93c47d', '#e39b7b', '#e3cb78', '#8fb3d9', '#c8a2d4'],
-    don: '#e39b7b', ka: '#8fb3d9', roll: '#e3cb78', wood: '#5a5040', grain: 0.3, brightness: 1,
+    don: '#e39b7b', ka: '#8fb3d9', roll: '#e3cb78', grain: 0.3, brightness: 1,
   },
   {
     id: 'contrast', name: 'High contrast', note: 'Black, white, bright notes',
     bg: '#000000', surface: '#0e0e0e', cap: '#1c1c1c', ink: '#ffffff', accent: '#00d97a', missed: '#5a5a5a',
     lanes: ['#00d97a', '#ff4d4d', '#ffd400', '#3fa9ff', '#ff8c1a'],
-    don: '#ff4d4d', ka: '#3fa9ff', roll: '#ffd400', wood: '#4a4a4a', grain: 0, brightness: 1,
+    don: '#ff4d4d', ka: '#3fa9ff', roll: '#ffd400', grain: 0, brightness: 1,
   },
 ];
 
@@ -56,7 +57,7 @@ const load = (k, fallback) => {
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
 
 const HEX = /^#[0-9a-f]{6}$/i;
-const COLOR_KEYS = ['bg', 'surface', 'cap', 'ink', 'accent', 'missed', 'don', 'ka', 'roll', 'wood'];
+const COLOR_KEYS = ['bg', 'surface', 'cap', 'ink', 'accent', 'missed', 'don', 'ka', 'roll'];
 
 /** Fill gaps from Washi so a hand-edited or older saved theme can't break drawing. */
 export function cleanTheme(t) {

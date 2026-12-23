@@ -1,8 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Judge, gradeFor } from '../src/judge.js';
-import { normalizeChart, deriveDifficulties } from '../src/chart.js';
-import { buildDemoChart } from '../src/demoSong.js';
 
 test('grade windows', () => {
   assert.equal(gradeFor(0.01), 'perfect');
@@ -58,20 +56,4 @@ test('multiplier climbs every 10 combo and caps at 4', () => {
   for (const n of notes) j.press(n.lane, n.time);
   assert.equal(j.combo, 50);
   assert.equal(j.multiplier, 4);
-});
-
-test('demo chart is valid and difficulties get easier', () => {
-  const chart = normalizeChart(buildDemoChart());
-  const counts = ['easy', 'medium', 'hard', 'expert'].map((d) => chart.difficulties[d].length);
-  for (let i = 1; i < counts.length; i++) assert.ok(counts[i] >= counts[i - 1], `${counts}`);
-  assert.ok(chart.difficulties.easy.every((n) => n.lane <= 2), 'easy uses 3 lanes');
-  for (const notes of Object.values(chart.difficulties)) {
-    for (let i = 1; i < notes.length; i++) assert.ok(notes[i].time >= notes[i - 1].time);
-  }
-});
-
-test('short-form chart derives all difficulties', () => {
-  const chart = normalizeChart({ bpm: 120, notes: [{ time: 0, lane: 4 }, { time: 0.5, lane: 3 }] });
-  assert.deepEqual(Object.keys(chart.difficulties), ['easy', 'medium', 'hard', 'expert']);
-  assert.equal(deriveDifficulties(chart.difficulties.expert, 120).easy[0].lane, 2);
 });

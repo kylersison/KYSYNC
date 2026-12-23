@@ -45,8 +45,17 @@ export class Judge {
     this.holdsResolved = 0; // holds that are over (held, broken, or head missed)
     this.holdKept = 0;      // sum of the fraction of each of those holds you held
 
-    const last = this.notes[this.notes.length - 1];
-    this.lastNoteEnd = last ? Math.max(...this.notes.map(n => n.time + n.duration)) : 0;
+    this.lastNoteEnd = this.notes.reduce((m, n) => Math.max(m, n.time + n.duration), 0);
+  }
+
+  /** Add notes that come after every note so far (songs charted while they play). */
+  add(notes) {
+    for (const n of new Judge(notes).notes) {
+      n.id = this.notes.length;
+      this.notes.push(n);
+      this.lanes[n.lane].push(n);
+      this.lastNoteEnd = Math.max(this.lastNoteEnd, n.time + n.duration);
+    }
   }
 
   get multiplier() {

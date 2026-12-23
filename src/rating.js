@@ -4,7 +4,7 @@
 //   density    notes per second, mostly from the busiest stretches (a quiet intro
 //              shouldn't make a hard chorus look easy)
 //   complexity how far notes sit off the beat (8ths, 16ths, odd spots), how varied the
-//              gaps between notes are, how much you move (lane jumps, don/ka switches),
+//              gaps between notes are, how much you move (lane jumps),
 //              chords, and taps you have to play while holding another note
 //
 // strain = density × complexity, mapped onto 1–10 on a log scale.
@@ -32,19 +32,18 @@ function beatPosFn({ beats, bpm = 120, offset = 0 }) {
 const quantile = (sorted, q) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] : 0;
 
 /**
- * notes: highway notes { time, lane, duration } or drum notes { time, type, duration }.
+ * notes: { time, lane, duration }.
  * grid: { beats?, bpm, offset }. Returns { level (1–10, one decimal), stars (1–10 int), nps, complexity }.
  */
 export function chartLevel(notes, grid = {}) {
-  const drum = notes.some((n) => n.type != null);
-  const hits = notes.filter((n) => n.type !== 'roll').slice().sort((a, b) => a.time - b.time);
+  const hits = notes.slice().sort((a, b) => a.time - b.time);
   // Chords count once for density (you press them together), but they add complexity.
   const onsets = [];
   let chords = 0;
   for (const n of hits) {
     const prev = onsets[onsets.length - 1];
     if (prev && Math.abs(n.time - prev.time) < 0.005) { prev.size++; chords++; continue; }
-    onsets.push({ time: n.time, lane: n.lane, type: n.type, size: 1 });
+    onsets.push({ time: n.time, lane: n.lane, size: 1 });
   }
   if (onsets.length < 2) return { level: 1, stars: 1, nps: 0, complexity: 1 };
 
@@ -86,28 +85,18 @@ export function chartLevel(notes, grid = {}) {
   for (const c of gapCounts.values()) { const p = c / gaps; entropy -= p * Math.log2(p); }
   const variety = gaps ? Math.min(1, entropy / 3) : 0;
 
-  // Movement: lane jumps (highway) or don/ka switches (drum)
+  // Movement: lane jumps
   let move = 0;
-  for (let i = 1; i < onsets.length; i++) {
-    const a = onsets[i - 1], b = onsets[i];
-    if (drum) {
-      const ka = (t) => t === 'ka' || t === 'bigKa';
-      move += ka(a.type) !== ka(b.type) ? 1 : 0;
-    } else {
-      move += Math.min(1, Math.abs(b.lane - a.lane) / 2);
-    }
-  }
+  for (let i = 1; i < onsets.length; i++) move += Math.min(1, Math.abs(onsets[i].lane - onsets[i - 1].lane) / 2);
   move /= onsets.length - 1;
 
   // Taps played while another lane is held down
   let holdTaps = 0;
-  if (!drum) {
-    const holds = hits.filter((n) => n.duration > 0);
-    for (const n of hits) {
-      if (holds.some((h) => h !== n && h.lane !== n.lane && n.time > h.time + 0.01 && n.time < h.time + h.duration - 0.01)) holdTaps++;
-    }
-    holdTaps /= hits.length;
+  const holds = hits.filter((n) => n.duration > 0);
+  for (const n of hits) {
+    if (holds.some((h) => h !== n && h.lane !== n.lane && n.time > h.time + 0.01 && n.time < h.time + h.duration - 0.01)) holdTaps++;
   }
+  holdTaps /= hits.length;
   const chordRate = chords / onsets.length;
 
   const complexity = 1 + 0.55 * offbeat + 0.25 * variety + 0.35 * move + 0.3 * chordRate + 0.4 * holdTaps;
@@ -119,9 +108,4 @@ export function chartLevel(notes, grid = {}) {
     nps: Math.round(nps * 10) / 10,
     complexity: Math.round(complexity * 100) / 100,
   };
-}
-
-/** A short description of what makes a chart hard, for tooltips. */
-export function describeLevel(r) {
-  return `Level ${r.stars} · ${r.nps} notes/s · rhythm ×${r.complexity.toFixed(2)}`;
 }

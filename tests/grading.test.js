@@ -3,8 +3,6 @@ import assert from 'node:assert/strict';
 import { accuracyOf, gradeOf, badgeOf } from '../src/grading.js';
 import { Judge } from '../src/judge.js';
 import { chartLevel } from '../src/rating.js';
-import { normalizeChart } from '../src/chart.js';
-import { buildDemoChart } from '../src/demoSong.js';
 
 const c = (perfect, great = 0, good = 0, miss = 0) => ({ perfect, great, good, miss });
 
@@ -37,12 +35,7 @@ test('badges', () => {
   assert.equal(badgeOf({ counts: c(8, 1, 0, 1), maxCombo: 8 }), '');
 });
 
-test('levels rise with difficulty and with notes / rhythm', () => {
-  const chart = normalizeChart(buildDemoChart());
-  const lv = ['easy', 'medium', 'hard', 'expert'].map((d) => chartLevel(chart.difficulties[d], chart).level);
-  for (let i = 1; i < lv.length; i++) assert.ok(lv[i] >= lv[i - 1], `levels ${lv}`);
-  assert.ok(lv[0] <= 3 && lv[3] >= 5, `levels ${lv}`);
-
+test('levels rise with notes and rhythm', () => {
   const grid = { bpm: 120, offset: 0 };
   const quarters = Array.from({ length: 64 }, (_, i) => ({ time: i * 0.5, lane: 2, duration: 0 }));
   const sixteenths = Array.from({ length: 64 }, (_, i) => ({ time: i * 0.5 + (i % 2 ? 0.125 : 0), lane: i % 5, duration: 0 }));

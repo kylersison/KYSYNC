@@ -12,9 +12,9 @@ const S_FAR = FOCAL / (FOCAL + Z_FAR);
 
 /**
  * Beat lines visible between tStart and tEnd: [{ time, bar }].
- * Uses the song's tracked beats when it has them (auto-charted songs), else bpm + offset.
+ * Uses the song's tracked beats, or bpm + offset when there's no song (menu background).
  */
-export function beatLines({ beats, barPhase = 0, bpm, offset = 0 }, tStart, tEnd) {
+function beatLines({ beats, barPhase = 0, bpm, offset = 0 }, tStart, tEnd) {
   const out = [];
   if (beats && beats.length) {
     let lo = 0, hi = beats.length;
@@ -342,7 +342,7 @@ export class Renderer {
     const room = this.w - (this.sidePanel && this.w > 860 ? 592 : 0) - right;
     if (room > 50) {
       const len = Math.min(220, this.h * 0.3);
-      this.hud.drawTiming(g, right, this.hitY - len / 2 - 40, len, { vertical: true });
+      this.hud.drawTiming(g, right, this.hitY - len / 2 - 40, len);
     }
     g.textAlign = 'right';
     g.font = `700 ${judge.combo >= 10 ? 40 : 32}px ${THEME.fontDisplay}`;
