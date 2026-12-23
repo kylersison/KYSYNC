@@ -134,18 +134,18 @@ Edits are saved automatically. **Save this theme** adds it to your list, **Copy 
 
 Accuracy counts each note by timing (perfect 1, great 0.7, good 0.4, miss 0) plus half a note for each hold tail, scaled by how much of the hold you kept.
 
-The grade is about mistakes, for the length of the chart (`src/grading.js`). A mistake is a missed note, or a hold you let go of before three quarters of it:
+The grade is about misses, for the length of the chart (`src/grading.js`):
 
 | Grade | Needs |
 |---|---|
-| SS | flawless: every note perfect, every hold held to the end |
-| S | no mistakes, some notes early or late (at least half perfect) |
-| A | a few mistakes: up to 3% of the notes (6 in 200) |
+| SS | everything perfect: every note, and every hold held to the end |
+| S | no misses, however early or late |
+| A | a few misses: up to 3% of the notes (6 in 200) |
 | B | a handful: up to 7% (14 in 200) |
 | C | up to 15% (30 in 200) |
 | D | more than that |
 
-One mistake never costs more than the S, however short the chart.
+One miss never costs more than the S, however short the chart. Letting go of a hold early costs points and accuracy, and the SS, but no other grade.
 
 Results also show **Full combo** or **All perfect**, and how you did: notes hit, holds kept, early and late presses, average timing and how much it varied. Each grade has its own end screen (`src/results.css`): gold leaf on black for SS, cherry petals at sunrise for S, a bamboo grove for A, the sea for B, autumn leaves for C and rain for D.
 

@@ -3,26 +3,22 @@
 // Accuracy: each note is worth its timing weight (perfect 1, great 0.7, good 0.4, miss 0),
 // and each hold's tail is worth another half note, scaled by how much of it you held.
 //
-// Grade: how many mistakes you made, for the length of the chart. Early and late hits only matter
-// at the top, so a clean run is always an S or close to it, and every few misses cost a letter:
-//   SS  flawless: every note perfect and every hold held to the end
-//   S   no mistakes, and at least half the notes perfect
-//   A   mistakes on up to 3% of the notes (a few), or none but mostly early or late
-//   B   up to 7% (a handful)     C  up to 15%     D  more
-// A mistake is a missed note, or a hold you let go of before HOLD_DROPPED of it.
+// Grade: how many notes you missed, for the length of the chart. Nothing else costs a letter, except
+// that SS wants everything perfect:
+//   SS  every note perfect and every hold held to the end
+//   S   no misses, however early or late
+//   A   up to 3% missed (a few)     B  up to 7% (a handful)     C  up to 15%     D  more
 
 import { ACCURACY_WEIGHT, WINDOWS } from './constants.js';
 
 export const HOLD_TAIL_WEIGHT = 0.5;
 
-export const HOLD_DROPPED = 0.75; // letting go before this much of a hold is a mistake
-const S_PERFECT = 0.5;            // share of perfect notes an S needs
-
-// Most mistakes per note. Rounded up, so a single one never costs more than the S.
+// Largest share of notes missed. Rounded up, so a single miss never costs more than the S.
 export const GRADES = [
-  { letter: 'A', mistakes: 0.03 },
-  { letter: 'B', mistakes: 0.07 },
-  { letter: 'C', mistakes: 0.15 },
+  { letter: 'S', missed: 0 },
+  { letter: 'A', missed: 0.03 },
+  { letter: 'B', missed: 0.07 },
+  { letter: 'C', missed: 0.15 },
 ];
 
 const total = (c) => c.perfect + c.great + c.good + c.miss;
@@ -38,13 +34,11 @@ export function accuracyOf(counts, holdsResolved = 0, holdKept = 0) {
 }
 
 /** Grade letter for a run (or a run in progress). */
-export function gradeOf({ counts, holdsResolved = 0, holdKept = 0, drops = 0 }) {
+export function gradeOf({ counts, holdsResolved = 0, holdKept = 0 }) {
   const notes = total(counts);
   if (!notes) return '—';
-  const mistakes = counts.miss + drops;
   if (counts.perfect === notes && holdKept >= holdsResolved - 1e-6) return 'SS';
-  if (!mistakes && counts.perfect >= notes * S_PERFECT) return 'S';
-  return GRADES.find((g) => mistakes <= Math.ceil(g.mistakes * notes - 1e-9))?.letter ?? 'D';
+  return GRADES.find((g) => counts.miss <= Math.ceil(g.missed * notes - 1e-9))?.letter ?? 'D';
 }
 
 /**

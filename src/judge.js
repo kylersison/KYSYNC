@@ -15,7 +15,7 @@ import {
   LANE_COUNT, WINDOWS, POINTS, SUSTAIN_POINTS_PER_SEC,
   HOLD_RELEASE_GRACE, COMBO_PER_MULT, MAX_MULT,
 } from './constants.js';
-import { accuracyOf, HOLD_DROPPED } from './grading.js';
+import { accuracyOf } from './grading.js';
 
 export function gradeFor(absDelta) {
   if (absDelta <= WINDOWS.perfect) return 'perfect';
@@ -60,7 +60,6 @@ export class Judge {
     this.events = []; // drained by the renderer for popups / effects
     this.holdsResolved = 0; // holds that are over (held, broken, or head missed)
     this.holdKept = 0;      // sum of the fraction of each of those holds you held
-    this.drops = 0;         // holds you let go of early enough to count as a mistake
     this.spoils = 0;        // misses that came from a wrong or extra press
 
     this.lastNoteEnd = this.notes.reduce((m, n) => Math.max(m, n.time + n.duration), 0);
@@ -102,11 +101,8 @@ export class Judge {
 
   _endHold(n, kept) {
     n.kept = Math.max(0, Math.min(1, kept));
-    // Without its head it's a miss already, and one with a lift gets its miss there.
-    n.dropped = n.result !== 'miss' && !n.endsInLift && n.kept < HOLD_DROPPED;
     this.holdsResolved++;
     this.holdKept += n.kept;
-    this.drops += n.dropped;
   }
 
   get meanDeltaMs() {
@@ -227,7 +223,6 @@ export class Judge {
       if (n.duration > 0 && !this.activeHolds.delete(n)) { // its hold was over too
         this.holdsResolved--;
         this.holdKept -= n.kept;
-        this.drops -= n.dropped;
       }
       n.holdState = null;
       n.result = null;

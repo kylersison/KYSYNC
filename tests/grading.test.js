@@ -6,12 +6,12 @@ import { chartLevel } from '../src/rating.js';
 
 const c = (perfect, great = 0, good = 0, miss = 0) => ({ perfect, great, good, miss });
 
-test('grades: flawless, clean, a few mistakes, a handful, more', () => {
+test('grades: all perfect, no misses, a few, a handful, more', () => {
   const grade = (...counts) => gradeOf({ counts: c(...counts) });
   assert.equal(grade(200), 'SS');
   assert.equal(grade(199, 1), 'S');
   assert.equal(grade(110, 70, 20), 'S', 'no misses, some early or late');
-  assert.equal(grade(90, 110), 'A', 'no misses, but mostly early or late');
+  assert.equal(grade(20, 90, 90), 'S', 'no misses, but mostly early or late');
   assert.equal(grade(199, 0, 0, 1), 'A', 'one miss is not an S');
   assert.equal(grade(194, 0, 0, 6), 'A');
   assert.equal(grade(100, 60, 34, 6), 'A', 'timing only matters at the top');
@@ -24,24 +24,18 @@ test('grades: flawless, clean, a few mistakes, a handful, more', () => {
   assert.equal(grade(0), '—');
 });
 
-test('a hold let go of early is a mistake, one let go of near its end is not', () => {
+test('without a miss it is an S, whatever else went wrong', () => {
+  // a real run: 434 of 434 hit, a few holds let go of early
+  assert.equal(gradeOf({ counts: c(378, 54, 2), holdsResolved: 60, holdKept: 59.4 }), 'S');
   const play = (up) => {
     const j = new Judge([{ time: 1, lane: 0, duration: 2 }, { time: 4, lane: 1 }]);
     j.press(0, 1);
     j.release(0, up);
     j.press(1, 4);
-    return j;
+    return gradeOf(j);
   };
-  assert.equal(gradeOf(play(3)), 'SS');
-  assert.equal(gradeOf(play(2.7)), 'S');
-  assert.equal(gradeOf(play(1.8)), 'A');
-  assert.equal(play(1.8).drops, 1);
-  // with a lift at its end, the lift is what you miss
-  const lift = new Judge([{ time: 1, lane: 0, duration: 2, lift: true }]);
-  lift.press(0, 1);
-  lift.release(0, 1.5);
-  lift.update(4);
-  assert.deepEqual([lift.counts.miss, lift.drops], [1, 0]);
+  assert.equal(play(3), 'SS');
+  for (const up of [2.7, 1.8, 1.1]) assert.equal(play(up), 'S', `let go at ${up}`);
 });
 
 test('hold tails count toward accuracy', () => {
