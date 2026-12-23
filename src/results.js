@@ -63,9 +63,11 @@ export function showResults({ judge, title, score, prevBest, length, cut }) {
   $('#r-length').textContent = length == null ? '—' : clock(length);
 
   const mean = stats.meanMs;
+  const { spoils } = judge;
   $('#r-timing').textContent = [
     cut ? 'The recording stopped early, so this isn’t the whole song.' : '',
-    Math.abs(mean) < 12 ? 'Your timing is centered.'
+    spoils ? `${spoils} ${spoils === 1 ? 'miss' : 'misses'} came from wrong or extra key presses.` : '',
+    !stats.hit ? '' : Math.abs(mean) < 12 ? 'Your timing is centered.'
       : `You hit ${Math.abs(mean).toFixed(0)} ms ${mean > 0 ? 'late' : 'early'} on average. Try calibrating, or nudge the offset by that much.`,
   ].filter(Boolean).join(' ');
 

@@ -323,7 +323,8 @@ export class Game {
 
       if (lane !== -1) {
         this.keysDown[lane] = true;
-        if (this.state === 'playing') {
+        // L does nothing where it has no lane
+        if (this.state === 'playing' && lane < lanesFor(this.settings.difficulty)) {
           this.judge.press(lane, this.engine.timeAt(e.timeStamp) - this.offsetSec);
         }
       }
