@@ -61,7 +61,7 @@ It works on the same 20 seconds as the steps above and uses the beats they find.
 2. **Rhythm** looks at 12 spots in every beat, enough for 16th notes and triplets, and says how likely each instrument is to have a note there. It goes over the window twice. The second time it knows its own first guess, so a rhythm that repeats comes out the same.
 3. **Hand** goes through the notes in order and picks the lanes and how long to hold. It sees the notes it already gave you, so a riff that comes back can keep its lanes.
 
-**What it learned from.** First it saw only charts, from about 650 songs in an existing rhythm game, with some of the notes hidden for it to fill in. That taught it what a playable chart looks like. Then it got 350 of those songs with 30 seconds of their music each, and learned which sounds get a note. During training it also had to guess what the vocals, drums and bass were doing on their own, to help it tell instruments apart. In the game it only hears the full song. None of the music or charts are in this repo.
+**What it learned from.** First it saw only charts, from about 650 songs in an existing rhythm game, with some of the notes hidden for it to fill in. That taught it what a playable chart looks like. Then it got about 400 of those songs with 30 seconds of their music each, and learned which sounds get a note, with vocals counting the most. During training it also had to guess what the vocals, drums and bass were doing on their own, to help it tell instruments apart. In the game it only hears the full song. None of the music or charts are in this repo.
 
 **How good it is.** Tested on 48 songs it had never heard, against their real Expert charts. 100 would mean every note is there within 50 ms and none are extra:
 
@@ -72,6 +72,8 @@ It works on the same 20 seconds as the steps above and uses the beats they find.
 | Bass | 55 | **84** |
 | Drums | 69 | **85** |
 | Full song (against the part it fits best) | 73 | 74 |
+
+That table is from the first version of the model. Vocals have been retrained since, so that Expert has you tapping nearly every syllable. On 52 songs used to choose its settings (so this flatters it a little), Expert Vocals now has 85% of the real notes, up from 75%, and 75% of its notes are in the real chart, down from 84%: when in doubt, it now gives you the note. Lead, Bass and Drums are about as they were. Vocal notes are never closer than 75 ms.
 
 **What it's not good at.** Lanes look natural but mostly don't follow the melody. Lead is the least reliable instrument. When the beat finder misreads a song's beat, the model's notes are off too.
 
