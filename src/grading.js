@@ -10,7 +10,7 @@
 //   A   ≥ 90% and at most 5% missed
 //   B   ≥ 80%     C ≥ 70%     D below that
 
-import { ACCURACY_WEIGHT } from './constants.js';
+import { ACCURACY_WEIGHT, WINDOWS } from './constants.js';
 
 export const HOLD_TAIL_WEIGHT = 0.5;
 
@@ -42,6 +42,26 @@ export function gradeOf({ counts, holdsResolved = 0, holdKept = 0 }) {
   if (counts.perfect === notes && holdKept >= holdsResolved - 1e-6) return 'SS';
   for (const g of GRADES) if (acc >= g.acc - 1e-9 && missRate <= g.maxMiss + 1e-9) return g.letter;
   return 'D';
+}
+
+/**
+ * The rest of the results screen's numbers. deltas: seconds off for every press (negative = early).
+ * held: share of all hold length kept (null with no holds). early / late: presses outside Perfect.
+ * spreadMs: how much your timing varies (standard deviation).
+ */
+export function statsOf({ counts, holdsResolved = 0, holdKept = 0, deltas = [] }) {
+  const notes = total(counts);
+  const mean = deltas.reduce((a, b) => a + b, 0) / (deltas.length || 1);
+  const variance = deltas.reduce((a, d) => a + (d - mean) ** 2, 0) / (deltas.length || 1);
+  return {
+    notes,
+    hit: notes - counts.miss,
+    held: holdsResolved ? holdKept / holdsResolved : null,
+    early: deltas.filter((d) => d < -WINDOWS.perfect).length,
+    late: deltas.filter((d) => d > WINDOWS.perfect).length,
+    meanMs: mean * 1000,
+    spreadMs: deltas.length > 1 ? Math.sqrt(variance) * 1000 : null,
+  };
 }
 
 /** 'All perfect', 'Full combo', or '' for the results screen. */
