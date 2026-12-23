@@ -21,7 +21,7 @@ Paste a Spotify, YouTube or Apple Music song link in the menu and press **Play**
 
 **No sound with Spotify?** If the desktop app is open, Spotify may play there instead. Click the speaker icon in the player window and choose **This web browser**.
 
-Browsers don't let a page read another site's audio, so KySync listens to the shared tab, mutes it, and plays it back late. The delay is what gives it time to make notes before you hear them (`src/live.js`, `src/liveChart.js`). The recording stays in memory and is dropped when you leave the song. Ads get charted too, and a song that runs straight into the next one keeps going: pause → **End song and see results**.
+Browsers don't let a page read another site's audio, so KySync listens to the shared tab, mutes it, and plays it back late. The delay is what gives it time to make notes before you hear them (`src/live.js`, `src/liveChart.js`). The recording stays in memory and is dropped when you leave the song. The game plays the whole song, outro included, and then shows your results. A song is over after 5 seconds of silence, or 1.5 when it's already as long as YouTube, Apple or MusicBrainz says it is (`src/songEnd.js`). Ads get charted too, and a song that runs straight into the next one keeps going: pause → **End song and see results**.
 
 These services restrict recording and Spotify's developer rules don't allow games, so treat this as a personal feature.
 
@@ -128,7 +128,7 @@ Accuracy counts each note by timing (perfect 1, great 0.7, good 0.4, miss 0) plu
 | A | ≥ 90% and at most 5% missed |
 | B / C / D | ≥ 80% / ≥ 70% / below |
 
-Results also show **Full combo** or **All perfect**.
+Results also show **Full combo** or **All perfect**, and how you did: notes hit, holds kept, early and late presses, average timing and how much it varied. Each grade has its own end screen (`src/results.css`): gold leaf on black for SS, cherry petals at sunrise for S, a bamboo grove for A, the sea for B, autumn leaves for C and rain for D.
 
 Every chart gets a **level from 1 to 10** (`src/rating.js`), shown with your results. It's notes per second, weighted toward the busiest stretches, times a rhythm-complexity factor: how many notes are off the beat (8ths, 16ths, odd spots), how varied the gaps between notes are, lane jumps, chords, and taps while holding another lane.
 
@@ -142,6 +142,7 @@ src/
   audio.js        AudioEngine: game clock, when the song plays, pause
   judge.js        hit detection, holds and lifts, scoring, combo (pure logic, unit tested)
   grading.js      accuracy, grade letters, full combo / all perfect
+  results.js      the end screen: a look for each grade (results.css), and the stats
   rating.js       chart level 1–10 from note density and rhythm complexity
   hud.js          score, streak bar, judgement tally, timing meter
   timeline.js     song timeline: time, length, where you play and where you rest
@@ -151,6 +152,7 @@ src/
   linkPlay.js     paste a link: the steps from link to playing
   links.js        reads song links and looks up titles and lengths
   live.js         player window, tab sharing, and recording a live song
+  songEnd.js      how much silence means the song is over
   live.worklet.js records the shared tab and plays it back late
   liveChart.js    charts a song while it's still coming in (live.worker.js runs it)
   lifts.js        picks which notes end in an arrow, where you let go

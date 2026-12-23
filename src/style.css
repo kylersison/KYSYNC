@@ -244,39 +244,6 @@ kbd {
   color: var(--ink);
 }
 
-/* Results: grade brushed in large mincho, like a stamp */
-.grade {
-  text-align: center;
-  font-family: var(--font-display);
-  font-size: 100px;
-  font-weight: 800;
-  line-height: 1;
-  color: var(--forest);
-}
-.grade[data-grade="SS"] { color: var(--gold); letter-spacing: -0.04em; }
-.grade[data-grade="C"], .grade[data-grade="D"] { color: var(--ink-soft); }
-.badge {
-  width: max-content;
-  margin: 6px auto 2px;
-  padding: 2px 12px;
-  border: 1.5px solid var(--vermilion);
-  border-radius: 999px;
-  color: var(--vermilion);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-#results .tagline { text-align: center; margin-bottom: 8px; }
-.score { text-align: center; font-family: var(--font-display); font-size: 40px; font-weight: 700; }
-.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 20px; margin: 16px 0; }
-.stats div { display: flex; justify-content: space-between; border-bottom: 1px solid var(--ink-line); padding-bottom: 4px; }
-.stats span { color: var(--ink-soft); }
-.stats .perfect { color: var(--forest); }
-.stats .great { color: var(--indigo); }
-.stats .good { color: var(--gold); }
-.stats .miss { color: var(--vermilion); }
-
 .pulse-wrap { display: grid; place-items: center; height: 120px; }
 .pulse {
   width: 70px;

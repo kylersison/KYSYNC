@@ -154,24 +154,42 @@
       </div>
     </div>
 
+    <!-- End of a song. src/results.js fills it in, and data-grade picks its look (src/results.css). -->
     <div id="results" class="overlay hidden">
-      <div class="panel">
-        <div class="grade" id="r-grade">S</div>
+      <div id="r-fx" class="fx" aria-hidden="true"></div>
+      <div class="panel results-panel">
+        <header class="r-head">
+          <span id="r-seal" class="r-seal" aria-hidden="true"></span>
+          <div class="grade" id="r-grade"></div>
+          <p id="r-word" class="r-word"></p>
+        </header>
         <p id="r-badge" class="badge hidden"></p>
         <p id="r-title" class="tagline"></p>
         <div class="score" id="r-score">0</div>
         <p id="r-best" class="hint center"></p>
-        <div class="stats">
-          <div><span>Accuracy</span><b id="r-acc"></b></div>
-          <div><span>Max combo</span><b id="r-combo"></b></div>
-          <div><span class="perfect">Perfect</span><b id="r-perfect"></b></div>
-          <div><span class="great">Great</span><b id="r-great"></b></div>
-          <div><span class="good">Good</span><b id="r-good"></b></div>
-          <div><span class="miss">Miss</span><b id="r-miss"></b></div>
+        <div id="r-bar" class="r-bar" aria-hidden="true"><i class="perfect"></i><i class="great"></i><i class="good"></i><i class="miss"></i></div>
+        <div class="judgements">
+          <div class="perfect"><b id="r-perfect"></b><span>Perfect</span></div>
+          <div class="great"><b id="r-great"></b><span>Great</span></div>
+          <div class="good"><b id="r-good"></b><span>Good</span></div>
+          <div class="miss"><b id="r-miss"></b><span>Miss</span></div>
         </div>
+        <dl class="stats">
+          <div><dt>Accuracy</dt><dd id="r-acc"></dd></div>
+          <div><dt>Max combo</dt><dd id="r-combo"></dd></div>
+          <div><dt>Notes hit</dt><dd id="r-hit"></dd></div>
+          <div><dt>Holds kept</dt><dd id="r-held"></dd></div>
+          <div><dt>Early / late</dt><dd id="r-early-late"></dd></div>
+          <div><dt>Avg timing</dt><dd id="r-mean"></dd></div>
+          <div><dt>Timing spread</dt><dd id="r-spread"></dd></div>
+          <div><dt>Song length</dt><dd id="r-length"></dd></div>
+        </dl>
         <p id="r-timing" class="hint center"></p>
-        <button id="r-retry" class="primary">Retry</button>
-        <button id="r-menu">Menu</button>
+        <div class="r-actions">
+          <button id="r-retry" class="primary">Retry</button>
+          <button id="r-menu">Return to menu</button>
+        </div>
+        <p class="hint center r-keys"><kbd>R</kbd> retry &nbsp;·&nbsp; <kbd>Esc</kbd> menu</p>
       </div>
     </div>
 

@@ -8,11 +8,9 @@
 
 import workletUrl from './live.worklet.js?url&no-inline';
 import { DIFFICULTY_ORDER, INSTRUMENTS, chartFor } from './constants.js';
+import { songOver } from './songEnd.js';
 
 const SOUND = 0.001;
-const END_QUIET = 1.5;        // this much silence ends a song…
-const END_QUIET_EARLY = 4;    // …but wait longer near the start, where a pause is likelier
-const EARLY = 30;
 const MAX_LENGTH = 10 * 60;   // seconds; keeps memory in check
 
 // ---------- the player window ----------
@@ -206,7 +204,7 @@ export class LiveSong {
     this.worker.postMessage({ samples }, [samples.buffer]);
     this.onProgress();
     const quiet = this.seconds - this.lastSound;
-    if (quiet > (this.lastSound > EARLY ? END_QUIET : END_QUIET_EARLY) || this.seconds > MAX_LENGTH) this.finish();
+    if (songOver(quiet, this.seconds, this.lookedUp) || this.seconds > MAX_LENGTH) this.finish();
   }
 
   /** No more song: stop listening and chart what's left. `cut`: it stopped before the song did. */

@@ -1,7 +1,4 @@
 Add:
- - Dopamine flashes; not too much
- - Have user able to see hit registration on the sides
- - Streak bar/score
- - Calculate grade better
- - More long hold notes
- - levels based on how many notes and beat complexity
+ - hold notes calculate score based on how long and when let go
+ - for solo instruments raise the volume for them a tad
+ - fix autoplay

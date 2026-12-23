@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accuracyOf, gradeOf, badgeOf } from '../src/grading.js';
+import { accuracyOf, gradeOf, badgeOf, statsOf } from '../src/grading.js';
 import { Judge } from '../src/judge.js';
 import { chartLevel } from '../src/rating.js';
 
@@ -44,4 +44,19 @@ test('levels rise with notes and rhythm', () => {
   assert.ok(b.level > a.level, `16ths + lane moves (${b.level}) harder than quarters (${a.level})`);
   assert.ok(d.level > b.level, `more notes (${d.level}) harder (${b.level})`);
   assert.ok(d.level <= 10 && a.level >= 1);
+});
+
+test('results stats: notes hit, holds kept, early and late, spread', () => {
+  const s = statsOf({ counts: { perfect: 2, great: 2, good: 0, miss: 1 }, holdsResolved: 2, holdKept: 1.5, deltas: [-0.06, 0.06, 0.01, -0.01] });
+  assert.equal(s.notes, 5);
+  assert.equal(s.hit, 4);
+  assert.equal(s.held, 0.75);
+  assert.equal(s.early, 1);
+  assert.equal(s.late, 1);
+  assert.ok(Math.abs(s.meanMs) < 1e-9);
+  assert.ok(s.spreadMs > 40 && s.spreadMs < 45);
+  const none = statsOf({ counts: { perfect: 0, great: 0, good: 0, miss: 0 } });
+  assert.equal(none.held, null);
+  assert.equal(none.spreadMs, null);
+  assert.equal(none.meanMs, 0);
 });

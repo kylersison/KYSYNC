@@ -1,4 +1,5 @@
 import './style.css';
+import './results.css';
 import { Game } from './game.js';
 import { themes, applyTheme } from './themes.js';
 import { initThemePanel } from './themePanel.js';

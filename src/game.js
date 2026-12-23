@@ -10,8 +10,8 @@ import { AudioEngine } from './audio.js';
 import { Judge } from './judge.js';
 import { Renderer } from './renderer.js';
 import { Calibration } from './calibration.js';
-import { gradeOf, badgeOf } from './grading.js';
 import { chartLevel } from './rating.js';
+import { showResults } from './results.js';
 import { recall, remember } from './memory.js';
 
 const store = {
@@ -25,6 +25,8 @@ const store = {
     try { localStorage.setItem(`kysync.${key}`, JSON.stringify(value)); } catch { /* private mode */ }
   },
 };
+
+const OUTRO = 2; // seconds the highway stays up after the song, before the results
 
 const $ = (sel) => document.querySelector(sel);
 const show = (el, on) => el.classList.toggle('hidden', !on);
@@ -198,24 +200,14 @@ export class Game {
     const score = Math.floor(j.score);
     if (score > prevBest) store.set(key, score);
 
-    const grade = gradeOf(j);
-    const badge = badgeOf(j);
-    const level = chartLevel(chartFor(chart, instrument)[difficulty], chart);
-    $('#r-grade').textContent = grade;
-    $('#r-grade').dataset.grade = grade;
-    $('#r-badge').textContent = badge;
-    show($('#r-badge'), !!badge);
-    $('#r-title').textContent = `${chart.title} · ${this.chartName} · Lv ${level.stars}`;
-    $('#r-score').textContent = score.toLocaleString();
-    $('#r-best').textContent = score > prevBest ? 'New best!' : `Best ${prevBest.toLocaleString()}`;
-    $('#r-acc').textContent = `${(j.accuracy * 100).toFixed(1)}%`;
-    $('#r-combo').textContent = j.maxCombo;
-    for (const k of ['perfect', 'great', 'good', 'miss']) $(`#r-${k}`).textContent = j.counts[k];
-
-    const mean = j.meanDeltaMs;
-    $('#r-timing').textContent = Math.abs(mean) < 12
-      ? `Timing is centered (avg ${mean >= 0 ? '+' : ''}${mean.toFixed(0)} ms).`
-      : `You hit ${Math.abs(mean).toFixed(0)} ms ${mean > 0 ? 'late' : 'early'} on average. Try calibrating, or nudge the offset by that much.`;
+    showResults({
+      judge: j,
+      title: `${chart.title} · ${this.chartName} · Lv ${chartLevel(chartFor(chart, instrument)[difficulty], chart).stars}`,
+      score,
+      prevBest,
+      length: live.ended ? live.length : null,
+      cut: live.cut,
+    });
 
     this._setState('results');
   }
@@ -267,8 +259,8 @@ export class Game {
         this.judge.update(t - this.offsetSec);
         const { live } = this.song;
         this.duration = live.duration; // unknown until the song ends
-        const done = live.ended && this.judge.isFinished() && t > this.judge.lastNoteEnd + 1.5;
-        if (done || t > this.duration + 0.25) this._finish();
+        // The song decides when it's over, not the notes: an outro with nothing to play still plays.
+        if (t > this.duration + OUTRO) this._finish();
       }
     } else {
       t = performance.now() / 1000; // idle background scroll
