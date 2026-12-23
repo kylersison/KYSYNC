@@ -114,7 +114,8 @@ Edits are saved automatically. **Save this theme** adds it to your list, **Copy 
 
 - The song clock comes from the `AudioContext`, not from frames or `setTimeout`. `AudioEngine.now()` uses `getOutputTimestamp()` so "now" is the sample you're actually hearing.
 - Key presses are judged at `event.timeStamp` (when the key went down), converted onto the audio clock, minus your calibration offset.
-- Hit windows: Perfect ±40 ms, Great ±80 ms, Good ±120 ms. Pressing early with no note in range does nothing (no penalty).
+- Hit windows: Perfect ±40 ms, Great ±80 ms, Good ±120 ms. Only the right key at the right time scores.
+- A wrong key, or the right key twice, within 120 ms of a note turns that note into a miss (both notes of a chord), even if you also hit it. That breaks the combo and takes its points back, so pressing everything gets you nothing. With no note that close you can press whatever you like, and a press that comes just too late for a note you missed doesn't cost the next one.
 - Combo raises the multiplier every 10 notes, up to ×4. Holds add points per second while held; releasing early stops sustain points but keeps your combo.
 - A lift is judged twice: when you press the note, and when the key comes up at its arrow (`event.timeStamp` of the release), with the same windows and points. In between it scores like a hold. If you let go too soon the tail stops giving points, but press again in time and you can still hit the arrow.
 
@@ -131,14 +132,20 @@ Edits are saved automatically. **Save this theme** adds it to your list, **Copy 
 
 ## Grades and levels
 
-Accuracy counts each note by timing (perfect 1, great 0.7, good 0.4, miss 0) plus half a note for each hold tail, scaled by how much of the hold you kept. The grade comes from accuracy, but misses cap it (`src/grading.js`):
+Accuracy counts each note by timing (perfect 1, great 0.7, good 0.4, miss 0) plus half a note for each hold tail, scaled by how much of the hold you kept.
+
+The grade is about mistakes, for the length of the chart (`src/grading.js`). A mistake is a missed note, or a hold you let go of before three quarters of it:
 
 | Grade | Needs |
 |---|---|
-| SS | every note perfect, every hold held to the end |
-| S | ≥ 95% and at most 1% of notes missed |
-| A | ≥ 90% and at most 5% missed |
-| B / C / D | ≥ 80% / ≥ 70% / below |
+| SS | flawless: every note perfect, every hold held to the end |
+| S | no mistakes, some notes early or late (at least half perfect) |
+| A | a few mistakes: up to 3% of the notes (6 in 200) |
+| B | a handful: up to 7% (14 in 200) |
+| C | up to 15% (30 in 200) |
+| D | more than that |
+
+One mistake never costs more than the S, however short the chart.
 
 Results also show **Full combo** or **All perfect**, and how you did: notes hit, holds kept, early and late presses, average timing and how much it varied. Each grade has its own end screen (`src/results.css`): gold leaf on black for SS, cherry petals at sunrise for S, a bamboo grove for A, the sea for B, autumn leaves for C and rain for D.
 

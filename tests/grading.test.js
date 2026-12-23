@@ -6,14 +6,42 @@ import { chartLevel } from '../src/rating.js';
 
 const c = (perfect, great = 0, good = 0, miss = 0) => ({ perfect, great, good, miss });
 
-test('grades: misses cap the letter, SS needs every note perfect', () => {
-  assert.equal(gradeOf({ counts: c(200) }), 'SS');
-  assert.equal(gradeOf({ counts: c(199, 1) }), 'S');
-  assert.equal(gradeOf({ counts: c(198, 0, 0, 2) }), 'S', '1% missed still S');
-  assert.equal(gradeOf({ counts: c(196, 0, 0, 4) }), 'A', '98% accuracy but 2% missed caps at A');
-  assert.equal(gradeOf({ counts: c(180, 0, 0, 20) }), 'B', '10% missed caps at B');
-  assert.equal(gradeOf({ counts: c(50, 0, 0, 50) }), 'D');
-  assert.equal(gradeOf({ counts: c(0) }), '—');
+test('grades: flawless, clean, a few mistakes, a handful, more', () => {
+  const grade = (...counts) => gradeOf({ counts: c(...counts) });
+  assert.equal(grade(200), 'SS');
+  assert.equal(grade(199, 1), 'S');
+  assert.equal(grade(110, 70, 20), 'S', 'no misses, some early or late');
+  assert.equal(grade(90, 110), 'A', 'no misses, but mostly early or late');
+  assert.equal(grade(199, 0, 0, 1), 'A', 'one miss is not an S');
+  assert.equal(grade(194, 0, 0, 6), 'A');
+  assert.equal(grade(100, 60, 34, 6), 'A', 'timing only matters at the top');
+  assert.equal(grade(193, 0, 0, 7), 'B');
+  assert.equal(grade(186, 0, 0, 14), 'B');
+  assert.equal(grade(185, 0, 0, 15), 'C');
+  assert.equal(grade(170, 0, 0, 30), 'C');
+  assert.equal(grade(169, 0, 0, 31), 'D');
+  assert.equal(grade(9, 0, 0, 1), 'A', 'one miss in a short chart');
+  assert.equal(grade(0), '—');
+});
+
+test('a hold let go of early is a mistake, one let go of near its end is not', () => {
+  const play = (up) => {
+    const j = new Judge([{ time: 1, lane: 0, duration: 2 }, { time: 4, lane: 1 }]);
+    j.press(0, 1);
+    j.release(0, up);
+    j.press(1, 4);
+    return j;
+  };
+  assert.equal(gradeOf(play(3)), 'SS');
+  assert.equal(gradeOf(play(2.7)), 'S');
+  assert.equal(gradeOf(play(1.8)), 'A');
+  assert.equal(play(1.8).drops, 1);
+  // with a lift at its end, the lift is what you miss
+  const lift = new Judge([{ time: 1, lane: 0, duration: 2, lift: true }]);
+  lift.press(0, 1);
+  lift.release(0, 1.5);
+  lift.update(4);
+  assert.deepEqual([lift.counts.miss, lift.drops], [1, 0]);
 });
 
 test('hold tails count toward accuracy', () => {

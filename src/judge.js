@@ -6,12 +6,16 @@
 // A note with `lift: true` ends in a lift (src/lifts.js): you press the note, and let go at its end.
 // Both are judged, so in here it's two entries: the hold, hit by press(), and the lift at its end,
 // hit by release().
+//
+// Only the right key at the right time scores. A press that hits nothing while a note could be hit
+// (a wrong key, or the right one again) turns that note into a miss, also if it was hit already, so
+// pressing everything gets you nothing. Away from any note you can press what you like (see _stray).
 
 import {
   LANE_COUNT, WINDOWS, POINTS, SUSTAIN_POINTS_PER_SEC,
   HOLD_RELEASE_GRACE, COMBO_PER_MULT, MAX_MULT,
 } from './constants.js';
-import { accuracyOf } from './grading.js';
+import { accuracyOf, HOLD_DROPPED } from './grading.js';
 
 export function gradeFor(absDelta) {
   if (absDelta <= WINDOWS.perfect) return 'perfect';
@@ -37,6 +41,9 @@ export class Judge {
         delta: 0,           // hit time - note time (negative = early)
         holdState: null,    // 'held' | 'broken' | 'done'
         sustainScored: 0,   // seconds of sustain already scored
+        points: 0,          // all it scored, sustain included
+        spoiled: false,     // missed because of a wrong or extra press
+        pressed: false,     // missed, and the press meant for it came anyway
       }))
       .sort((a, b) => a.time - b.time || a.lane - b.lane);
 
@@ -53,6 +60,8 @@ export class Judge {
     this.events = []; // drained by the renderer for popups / effects
     this.holdsResolved = 0; // holds that are over (held, broken, or head missed)
     this.holdKept = 0;      // sum of the fraction of each of those holds you held
+    this.drops = 0;         // holds you let go of early enough to count as a mistake
+    this.spoils = 0;        // misses that came from a wrong or extra press
 
     this.lastNoteEnd = this.notes.reduce((m, n) => Math.max(m, n.time + n.duration), 0);
   }
@@ -92,8 +101,12 @@ export class Judge {
   }
 
   _endHold(n, kept) {
+    n.kept = Math.max(0, Math.min(1, kept));
+    // Without its head it's a miss already, and one with a lift gets its miss there.
+    n.dropped = n.result !== 'miss' && !n.endsInLift && n.kept < HOLD_DROPPED;
     this.holdsResolved++;
-    this.holdKept += Math.max(0, Math.min(1, kept));
+    this.holdKept += n.kept;
+    this.drops += n.dropped;
   }
 
   get meanDeltaMs() {
@@ -124,10 +137,15 @@ export class Judge {
     this.events.push({ type: 'miss', lane: n.lane });
   }
 
+  _score(n, points) {
+    n.points += points;
+    this.score += points;
+  }
+
   _scoreSustain(n, t) {
     const held = Math.min(t, n.time + n.duration) - n.time;
     if (held > n.sustainScored) {
-      this.score += (held - n.sustainScored) * SUSTAIN_POINTS_PER_SEC * this.multiplier;
+      this._score(n, (held - n.sustainScored) * SUSTAIN_POINTS_PER_SEC * this.multiplier);
       n.sustainScored = held;
     }
   }
@@ -146,14 +164,21 @@ export class Judge {
     }
   }
 
-  /** Key pressed. Returns the note that was hit, or null for a ghost tap. */
+  /** Key pressed. Returns the note that was hit, or null. */
   press(lane, t) {
     let n = this._advance(lane, t);
     // Pressing never hits a lift: it only gets the finger down for it.
-    if (n?.lift) n = this.lanes[lane].find((m, i) => i > this.cursor[lane] && !m.lift && !m.result);
-    if (!n) return null;
-    const grade = gradeFor(Math.abs(t - n.time));
-    if (!grade) return null; // too early: no penalty
+    const forLift = !!n?.lift;
+    if (forLift) n = this.lanes[lane].find((m, i) => i > this.cursor[lane] && !m.lift && !m.result);
+    const off = n ? Math.abs(t - n.time) : Infinity;
+    // The right press for a note a wrong one already spoiled. It can't count for the next note instead.
+    const spoiled = this.lanes[lane].findLast((m) => m.spoiled && !m.pressed && Math.abs(t - m.time) <= Math.min(off, WINDOWS.good));
+    if (spoiled) { spoiled.pressed = true; return null; }
+    const grade = gradeFor(off);
+    if (!grade) {
+      if (!forLift) this._stray(lane, t);
+      return null;
+    }
 
     this._hit(n, grade, t);
     if (n.duration > 0) {
@@ -163,12 +188,59 @@ export class Judge {
     return n;
   }
 
+  /**
+   * A press that hit nothing. If a note could be hit right now, that note is a miss: the nearest one,
+   * or both of a chord. Free are a press on a hold's tail, and one that's just too late for its note.
+   */
+  _stray(lane, t) {
+    const own = this.lanes[lane].findLast((n) => n.result && n.time <= t);
+    if (own && t < own.time + own.duration) return;
+    if (own?.result === 'miss' && !own.pressed && t - own.time <= WINDOWS.good * 2) { own.pressed = true; return; }
+
+    let nearest = null;
+    for (const n of this.notes) {
+      const off = Math.abs(n.time - t);
+      if (off <= WINDOWS.good && !(off >= Math.abs(nearest?.time - t))) nearest = n;
+    }
+    if (!nearest) return;
+    const spoiled = this.notes.filter((n) => Math.abs(n.time - nearest.time) < 0.005 && n.result !== 'miss');
+    if (!spoiled.length) return; // one wrong press has spoiled it already
+    this.events.push({ type: 'stray', lane, again: spoiled.some((n) => n.lane === lane) });
+    this._takeBack(spoiled.filter((n) => n.result));
+    for (const n of spoiled) {
+      this._miss(n);
+      n.spoiled = true;
+      this.spoils++;
+    }
+  }
+
+  /** Undo hits, as if these notes weren't played yet. */
+  _takeBack(hits) {
+    if (!hits.length) return;
+    this.maxCombo = Math.max(Math.min(...hits.map((n) => n.maxBefore)), this.combo - hits.length);
+    for (const n of hits) {
+      this.counts[n.result]--;
+      this.score -= n.points;
+      n.points = 0;
+      n.pressed = true;
+      if (!n.lift) this.deltas.splice(this.deltas.lastIndexOf(n.delta), 1);
+      if (n.duration > 0 && !this.activeHolds.delete(n)) { // its hold was over too
+        this.holdsResolved--;
+        this.holdKept -= n.kept;
+        this.drops -= n.dropped;
+      }
+      n.holdState = null;
+      n.result = null;
+    }
+  }
+
   _hit(n, grade, t) {
     n.result = grade;
+    n.maxBefore = this.maxCombo;
     n.delta = t - n.time;
     this._advance(n.lane, t); // past n
     this.counts[grade]++;
-    this.score += POINTS[grade] * this.multiplier;
+    this._score(n, POINTS[grade] * this.multiplier);
     this.combo++;
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     // Letting go is naturally a bit later than pressing, so lifts say nothing about your audio offset.

@@ -110,7 +110,11 @@ export class Renderer {
         if (e.lift) this.risen.push({ lane: e.lane, age: 0 });
         this.popups.push({ lane: e.lane, ...GRADE_STYLE[e.grade], up: e.lift ? 0.36 : 0.18, age: 0 }); // above a lift's arrow
       } else if (e.type === 'miss') {
+        this.popups = this.popups.filter((p) => p.lane !== e.lane || p.stray); // a hit that was taken back
         this.popups.push({ lane: e.lane, ...GRADE_STYLE.miss, up: 0.18, age: 0 });
+      } else if (e.type === 'stray') { // above the MISS it caused, if that's in the same lane
+        this.popups = this.popups.filter((p) => p.lane !== e.lane);
+        this.popups.push({ lane: e.lane, text: e.again ? 'EXTRA' : 'WRONG', color: GRADE_STYLE.miss.color, up: e.again ? 0.27 : 0.18, age: 0, stray: true });
       }
     }
     events.length = 0;
