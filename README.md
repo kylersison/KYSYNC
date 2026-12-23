@@ -1,6 +1,6 @@
 # KySync
 
-A keyboard rhythm game in the browser. Paste a song link, and KySync makes the notes while the song plays: five lanes on **D F J K L** scrolling down a perspective highway (Fortnite Festival-style), with hold notes and four difficulties.
+A keyboard rhythm game in the browser. Paste a song link, and KySync makes the notes while the song plays: five lanes on **D F J K L** scrolling down a perspective highway (in the style of an existing rhythm game), with hold notes and four difficulties.
 
 ## Run it
 
@@ -45,7 +45,31 @@ It assumes a steady tempo, so studio-recorded pop, rock, EDM and J-pop work best
 - **Expert** is the model's own notes. The easier levels keep the ones it's surest of, with the same minimum gaps as above. Easy uses the middle three lanes and no chords, and Medium only has chords on the first beat of a bar.
 - **Full song** follows one instrument at a time: the singer, else the lead, else bass or drums. It changes on bar lines, and when that instrument rests for a bar or more, another one fills in until it's back (`src/ml/arrange.js`).
 
-These notes come from a small neural net in `public/model/` that runs in your browser, so the song never leaves your computer. Without those files the choice is hidden and the notes are made with the steps above. The same goes for any stretch of a song where the model fails or is still loading.
+These notes come from a trained model (next section). Without its files in `public/model/` the choice is hidden and the notes are made with the steps above. The same goes for any stretch of a song where the model fails or is still loading.
+
+### How the model works
+
+The model is a small neural network, trained from scratch for this game. It has about 390,000 numbers to learn (under 1 MB) and runs in your browser in plain JavaScript, so there's no AI service behind it and the song never leaves your computer.
+
+It works on the same 20 seconds as the steps above and uses the beats they find. Then it has three parts (`src/ml/model.js`):
+
+1. **Ear** turns the sound into a description of what's happening about every 20 ms: which pitches are playing, how loud, and what just started.
+2. **Rhythm** looks at 12 spots in every beat, enough for 16th notes and triplets, and says how likely each instrument is to have a note there. It goes over the window twice. The second time it knows its own first guess, so a rhythm that repeats comes out the same.
+3. **Hand** goes through the notes in order and picks the lanes and how long to hold. It sees the notes it already gave you, so a riff that comes back can keep its lanes.
+
+**What it learned from.** First it saw only charts, from about 650 songs in an existing rhythm game, with some of the notes hidden for it to fill in. That taught it what a playable chart looks like. Then it got 350 of those songs with 30 seconds of their music each, and learned which sounds get a note. During training it also had to guess what the vocals, drums and bass were doing on their own, to help it tell instruments apart. In the game it only hears the full song. None of the music or charts are in this repo.
+
+**How good it is.** Tested on 48 songs it had never heard, against their real Expert charts. 100 would mean every note is there within 50 ms and none are extra:
+
+| | Without the model | With the model |
+|---|---|---|
+| Vocals | 52 | **75** |
+| Lead | 59 | **67** |
+| Bass | 55 | **84** |
+| Drums | 69 | **85** |
+| Full song (against the part it fits best) | 73 | 74 |
+
+**What it's not good at.** Lanes look natural but mostly don't follow the melody. Lead is the least reliable instrument. When the beat finder misreads a song's beat, the model's notes are off too.
 
 ## Themes
 
@@ -126,6 +150,7 @@ src/
   calibration.js  latency calibration
   game.js         state machine, input, menu/results UI
   main.js         bootstrap
+public/model/         the trained model's weights and settings
 tests/                node --test
 ```
 

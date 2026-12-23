@@ -2,7 +2,7 @@
   "name": "kysync",
   "version": "0.1.0",
   "private": true,
-  "description": "Keyboard rhythm game prototype (Fortnite Festival style) built on the Web Audio API",
+  "description": "Keyboard rhythm game prototype in the style of an existing rhythm game, built on the Web Audio API",
   "type": "module",
   "scripts": {
     "dev": "vite",
