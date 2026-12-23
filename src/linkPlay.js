@@ -4,10 +4,16 @@
 import { FIRST_CHART } from './liveChart.js';
 import { LivePlayer, LiveSong } from './live.js';
 import { lookupLength, lookupTitle, parseLink } from './links.js';
+import { clock, parseClock } from './timeline.js';
 
 const STUCK = 12;                   // seconds without sound before offering to pick the tab again
 const HEAD_START = FIRST_CHART + 2; // seconds of song recorded before the game starts
 const $ = (sel) => document.querySelector(sel);
+const LENGTHS = 'kysync.lengths';   // lengths you typed, by song
+
+const typedLengths = () => {
+  try { return JSON.parse(localStorage.getItem(LENGTHS)) ?? {}; } catch { return {}; }
+};
 
 const stuckHint = (spotify) => `No sound yet. Press play in the player window. ${spotify
   ? 'If the Spotify app is playing it, click the speaker icon in the player window and choose "This web browser".'
@@ -23,6 +29,7 @@ export function initLinkPlay(game) {
 
   const input = $('#link-input');
   const menuStatus = $('#link-status');
+  const lengthBox = $('#link-length');
 
   $('#link-form').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -48,12 +55,17 @@ export function initLinkPlay(game) {
       Object.assign(mine.song.chart, meta);
       if (mine === live) render();
     });
-    lookupLength(link).then((seconds) => { mine.lookedUp = seconds; });
+    mine.typed = typedLengths()[mine.song.id] ?? null;
+    lengthBox.value = mine.typed ? clock(mine.typed) : '';
+    lookupLength(link).then((seconds) => {
+      mine.lookedUp = seconds;
+      if (mine === live && seconds && !lengthBox.value && document.activeElement !== lengthBox) lengthBox.value = clock(seconds);
+    });
     live.onProgress = () => { if (mine === live) update(); };
     live.onNotes = (part) => game.addNotes(mine.song, part);
     live.onError = (err) => { console.error(err); if (mine === live) { error = `Couldn't chart this song: ${err.message}`; render(); } };
     live.song.onLeave = () => { mine.close(); if (mine === live) live = null; };
-    if (player.connected) listen(true);
+    if (player.connected) { listen(true); mine.loaded = true; }
     game.openLink();
     render();
   });
@@ -65,7 +77,10 @@ export function initLinkPlay(game) {
       await player.connect();
       if (mine !== live || !live) return;
       error = '';
-      listen(false);
+      // picking the tab again, the song may be playing already: wait for quiet, then start it over
+      listen(!!mine.loaded);
+      mine.loaded = player.load();
+      if (!mine.loaded) error = 'The player window was closed. Cancel, then press Play again.';
     } catch (err) {
       error = err.name === 'NotAllowedError' ? 'Sharing was cancelled. Click Connect to try again.' : err.message;
     } finally {
@@ -74,6 +89,15 @@ export function initLinkPlay(game) {
     }
   });
 
+  lengthBox.addEventListener('input', () => { if (live) live.typed = parseClock(lengthBox.value); });
+  lengthBox.addEventListener('keydown', (e) => { if (e.code === 'Enter') lengthBox.blur(); });
+  lengthBox.addEventListener('change', () => {
+    if (!live) return;
+    const { [live.song.id]: _, ...others } = typedLengths();
+    const all = live.typed ? { ...others, [live.song.id]: live.typed } : others;
+    try { localStorage.setItem(LENGTHS, JSON.stringify(all)); } catch { /* private mode */ }
+  });
+  lengthBox.addEventListener('blur', update);
   $('#link-cancel').addEventListener('click', cancel);
   addEventListener('keydown', (e) => { if (e.code === 'Escape' && game.state === 'link') cancel(); });
   addEventListener('focus', update);
@@ -100,7 +124,8 @@ export function initLinkPlay(game) {
     if (!live || game.state !== 'link') return;
     const enough = live.ready && (live.seconds >= HEAD_START || live.ended);
     if (live.ended && !live.ready) error = 'That was too short to make notes from. Is the song paused?';
-    if (enough && document.hasFocus()) return game.start(live.song);
+    // not while you're still typing the length
+    if (enough && document.hasFocus() && document.activeElement !== lengthBox) return game.start(live.song);
     render();
   }
 
@@ -117,7 +142,8 @@ export function initLinkPlay(game) {
     $('#link-message').textContent = error
       || (!connected ? (player.leftOpen ? 'This song opened in a new window. Close the old one, or it keeps playing.' : '') : !live.started ? (stuck ? stuckHint(live.service === 'Spotify') : 'Waiting for the song to start…')
         : live.seconds < HEAD_START ? `Making notes… starts in ${Math.ceil(HEAD_START - live.seconds)} s`
-          : document.hasFocus() ? 'Almost ready…' : 'Ready! Click here to start.');
+          : !document.hasFocus() ? 'Ready! Click here to start.'
+            : document.activeElement === lengthBox ? 'Press Enter to start.' : 'Almost ready…');
   }
 
   return player;

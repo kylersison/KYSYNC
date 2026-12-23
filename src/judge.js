@@ -67,6 +67,17 @@ export class Judge {
     }
   }
 
+  /** Drop the notes from `end` on: the recording was cut there. */
+  trim(end) {
+    let dropped = false;
+    for (const list of this.lanes) {
+      while (list.length && !list.at(-1).result && list.at(-1).time >= end) { list.pop(); dropped = true; }
+    }
+    if (!dropped) return;
+    this.notes = this.notes.filter((n) => n.result || n.time < end);
+    this.lastNoteEnd = this.notes.reduce((m, n) => Math.max(m, n.time + n.duration), 0);
+  }
+
   get multiplier() {
     return Math.min(MAX_MULT, 1 + Math.floor(this.combo / COMBO_PER_MULT));
   }

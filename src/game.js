@@ -256,8 +256,9 @@ export class Game {
         if (countdown <= 0) { this._setState('playing'); countdown = null; }
       }
       if (this.state === 'playing') {
-        this.judge.update(t - this.offsetSec);
         const { live } = this.song;
+        if (live.ended) this.judge.trim(live.noteEnd);
+        this.judge.update(t - this.offsetSec);
         this.duration = live.duration; // unknown until the song ends
         // The song decides when it's over, not the notes: an outro with nothing to play still plays.
         if (t > this.duration + OUTRO) this._finish();
@@ -301,7 +302,7 @@ export class Game {
 
   _timeline() {
     const { live } = this.song;
-    const remembered = live.ended ? null : recall(this.lastTime, this.instrument, this.settings.difficulty, live.lookedUp);
+    const remembered = live.ended ? null : recall(this.lastTime, this.instrument, this.settings.difficulty, live.songLength);
     return { total: live.total, known: live.known, remembered };
   }
 

@@ -8,10 +8,13 @@
 
 import workletUrl from './live.worklet.js?url&no-inline';
 import { DIFFICULTY_ORDER, INSTRUMENTS, chartFor } from './constants.js';
-import { songOver } from './songEnd.js';
+import { ReplayWatch, SOUND, songOver } from './songEnd.js';
 
-const SOUND = 0.001;
 const MAX_LENGTH = 10 * 60;   // seconds; keeps memory in check
+const SLACK = 0.25;           // seconds recorded past the song's length
+const TYPED_SLACK = 1;        // …or past a typed one, which the player has rounded
+// where the player window waits, silent, until its sound is shared
+const HOLDING_PAGE = `${import.meta.env.BASE_URL}player.html`;
 
 // ---------- the player window ----------
 
@@ -49,7 +52,10 @@ export class LivePlayer {
     return this.stream?.getAudioTracks()[0]?.readyState === 'live';
   }
 
-  /** Open a song (needs a click). Returns false if the browser blocked the window. */
+  /**
+   * Open the player window (needs a click). It goes straight to the song if the window is already
+   * shared, else it waits for load(). Returns false if the browser blocked it.
+   */
   open(url) {
     // Some sites (YouTube) cut the tie to the window that opened them. It then looks closed
     // from here, and the next song needs a new window and sharing again.
@@ -57,9 +63,17 @@ export class LivePlayer {
     if (this.leftOpen) this.disconnect();
     const w = 520, h = 720;
     const left = Math.max(0, screen.availWidth - w - 20);
-    this.win = window.open(url, 'kysync-player', `popup,width=${w},height=${h},left=${left},top=60`);
+    this.url = url;
+    this.win = window.open(this.connected ? url : HOLDING_PAGE, 'kysync-player', `popup,width=${w},height=${h},left=${left},top=60`);
     this.win?.focus();
     return !!this.win;
+  }
+
+  /** Load the song, now that it's being listened to: none of it can play unheard. */
+  load() {
+    if (!this.win || this.win.closed) return false;
+    this.win.location.replace(this.url);
+    return true;
   }
 
   /** Stop whatever the window is playing, but keep it (and the sharing) for the next song. */
@@ -143,6 +157,7 @@ export class LiveSong {
     this.seconds = 0;         // recorded so far
     this.charted = 0;         // song time up to which every note is known
     this.lookedUp = null;     // song length from the service (src/links.js), if it's known
+    this.typed = null;        // song length you typed in, which counts for more
     this.lastLength = null;   // song length the last time it was played to the end
     this.cut = false;         // sharing stopped partway, so this isn't the whole song
     this.started = false;
@@ -173,8 +188,28 @@ export class LiveSong {
   /** Song length to show, or null. A guess until the song ends: an ad, say, makes it longer. */
   get total() {
     if (this.ended) return this.length;
-    const guess = this.lookedUp ?? this.lastLength;
+    const guess = this.songLength ?? this.lastLength;
     return guess && Math.max(guess, this.seconds);
+  }
+
+  /** How long the song is: what you typed, else what its service says, else null. */
+  get songLength() {
+    return this.typed ?? this.lookedUp;
+  }
+
+  /** Recording time the song should end, or null. */
+  get _ends() {
+    const length = this.songLength;
+    return length == null ? null : this.replay.begins(length) + length;
+  }
+
+  get _slack() {
+    return this.typed ? TYPED_SLACK : SLACK;
+  }
+
+  /** Recording stops here whatever is playing: it isn't this song any more. */
+  get _stopAt() {
+    return this._ends == null ? Infinity : this._ends + this._slack;
   }
 
   /** Song time up to which every note is known. */
@@ -190,6 +225,7 @@ export class LiveSong {
     this.worker.onmessage = ({ data }) => this._onChart(data);
     this.worker.onerror = (e) => this.onError(new Error(e.message || 'the charting worker could not start'));
     this.worker.postMessage({ rate });
+    this.replay = new ReplayWatch(rate);
     this.player.onMessage = (data) => {
       if (data.type === 'started') { this.started = true; this.onProgress(); }
       else this._onAudio(data.samples, rate);
@@ -201,20 +237,29 @@ export class LiveSong {
     if (this.stopping) return;
     this.seconds += samples.length / rate;
     if (samples.some((x) => Math.abs(x) > SOUND)) this.lastSound = this.seconds;
+    const restart = this.replay.push(samples, this.songLength); // before the samples are handed over
     this.worker.postMessage({ samples }, [samples.buffer]);
     this.onProgress();
     const quiet = this.seconds - this.lastSound;
-    if (songOver(quiet, this.seconds, this.lookedUp) || this.seconds > MAX_LENGTH) this.finish();
+    if (restart != null) this.finish(false, restart);
+    else if (this.seconds >= this._stopAt || songOver(quiet, this.seconds, this._ends) || this.seconds > MAX_LENGTH) this.finish();
   }
 
-  /** No more song: stop listening and chart what's left. `cut`: it stopped before the song did. */
-  finish(cut = false) {
+  /**
+   * No more song: stop listening and chart what's left. `cut`: it stopped before the song did.
+   * `restart`: where it started over, if it did; nothing from there on is played.
+   */
+  finish(cut = false, restart = this.replay?.atEnd(this.songLength)) {
     if (this.stopping || !this.worker) return;
     this.stopping = true;
     this.cut = cut || this.seconds > MAX_LENGTH;
-    this.player.node.port.postMessage({ cmd: 'stop' });
+    const heard = Math.min(this.seconds, this.lastSound + 0.5, (restart ?? Infinity) + 0.2);
+    this.length = Math.min(heard, this._stopAt);
+    // stopped by the clock, what's past the song gets no notes
+    this.noteEnd = this.length < heard ? this.length - this._slack : this.length;
+    this.player.node.port.postMessage({ cmd: 'stop', end: Math.round(this.length * this.player.engine.ctx.sampleRate) });
     this.player.park();
-    this.length = Math.min(this.seconds, this.lastSound + 0.5);
+    this._trim();
     this.worker.postMessage({ finish: this.length });
   }
 
@@ -228,11 +273,22 @@ export class LiveSong {
       c.beats.push(...chart.beats);
       for (const i in INSTRUMENTS) for (const d of DIFFICULTY_ORDER) chartFor(c, i)[d].push(...chartFor(chart, i)[d]);
       this.onNotes(chart);
+      if (this.stopping) this._trim();
     }
     if (type === 'finished') {
       this.ended = true;
       this.worker.terminate();
       this.onProgress();
+    }
+  }
+
+  /** Drop notes charted past the end. */
+  _trim() {
+    for (const i in INSTRUMENTS) {
+      for (const d of DIFFICULTY_ORDER) {
+        const notes = chartFor(this.song.chart, i)[d];
+        while (notes.at(-1)?.time >= this.noteEnd) notes.pop();
+      }
     }
   }
 

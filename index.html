@@ -129,10 +129,15 @@
       <div class="panel link-panel">
         <h2 id="link-title" class="big"></h2>
         <ol id="link-steps" class="link-steps" data-step="connect">
-          <li data-on="connect">Click <b>Connect</b>, pick the song's tab, then <b>Share with audio</b>.</li>
-          <li data-on="play">Press play in the player window. It stays silent; you'll hear the song here.</li>
+          <li data-on="connect">Click <b>Connect</b>, pick the <b>KySync player</b> tab, then <b>Share with audio</b>.</li>
+          <li data-on="play">The song loads in the player window. Press play there if it doesn't start. It stays silent; you'll hear it here.</li>
           <li data-on="wait">Click back on this page. The game starts by itself.</li>
         </ol>
+        <p class="warning"><b>Start the player from the beginning.</b> If it picks up partway, rewind it to 0:00, then cancel and paste the link again.</p>
+        <label class="length-field">Song length
+          <input id="link-length" type="text" inputmode="numeric" placeholder="3:45" maxlength="5" autocomplete="off" />
+        </label>
+        <p class="hint">Recording stops there, so the next song stays out. If it's empty, type the time the player shows.</p>
         <button id="link-connect" class="primary">Connect</button>
         <div class="loading-bar"><div id="link-fill"></div></div>
         <p id="link-message" class="hint center" role="status"></p>

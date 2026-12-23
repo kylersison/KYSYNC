@@ -273,6 +273,16 @@ test('the judge accepts notes added while playing', () => {
   assert.equal(new Set(j.notes.map((n) => n.id)).size, 3);
 });
 
+test('a link copied partway through still starts the song from the top', () => {
+  for (const link of ['https://youtu.be/aqz-KE-bpKQ?t=93', 'https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=93s#t=40',
+    'https://www.youtube.com/watch?v=aqz-KE-bpKQ&start=93&time_continue=50']) {
+    const url = new URL(parseLink(link).url);
+    assert.equal(url.searchParams.get('t'), '0s', link);
+    assert.ok(!url.searchParams.has('start') && !url.searchParams.has('time_continue') && !url.hash, link);
+  }
+  assert.equal(parseLink('https://open.spotify.com/track/abc123?t=93#1:33').url, 'https://open.spotify.com/track/abc123');
+});
+
 test('links: Spotify, YouTube, Apple Music, share tracking, missing https', () => {
   const spotify = { url: 'https://open.spotify.com/track/abc123', service: 'Spotify', id: 'abc123' };
   assert.deepEqual(parseLink('https://open.spotify.com/track/abc123?si=xyz'), spotify);
