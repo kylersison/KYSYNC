@@ -33,6 +33,9 @@ function beatLines({ beats, barPhase = 0, bpm, offset = 0 }, tStart, tEnd) {
   return out;
 }
 
+const GEM = 0.72;   // width of a note, as a share of its lane
+const TAIL = 0.09;  // half the width of a hold's tail and of a lift's arrow, across a highway of -1..1
+const RISE = 0.45;  // seconds a lift's arrow keeps floating up after you hit it
 
 // '#rrggbb' + alpha → rgba()
 function alpha(hex, a) {
@@ -45,6 +48,7 @@ export class Renderer {
     this.canvas = canvas;
     this.g = canvas.getContext('2d');
     this.popups = [];
+    this.risen = []; // arrows of lifts you just hit: { lane, age }
     this.flash = new Array(LANE_COUNT).fill(0);
     this.lanes = LANE_COUNT; // lanes on screen
     this.hud = new Hud();
@@ -103,9 +107,10 @@ export class Renderer {
     for (const e of events) {
       if (e.type === 'hit') {
         this.flash[e.lane] = 1;
-        this.popups.push({ lane: e.lane, ...GRADE_STYLE[e.grade], age: 0 });
+        if (e.lift) this.risen.push({ lane: e.lane, age: 0 });
+        this.popups.push({ lane: e.lane, ...GRADE_STYLE[e.grade], up: e.lift ? 0.36 : 0.18, age: 0 }); // above a lift's arrow
       } else if (e.type === 'miss') {
-        this.popups.push({ lane: e.lane, ...GRADE_STYLE.miss, age: 0 });
+        this.popups.push({ lane: e.lane, ...GRADE_STYLE.miss, up: 0.18, age: 0 });
       }
     }
     events.length = 0;
@@ -183,19 +188,20 @@ export class Renderer {
 
     for (let l = 0; l < this.lanes; l++) this._drawTarget(l, keysDown[l], look);
 
-    // Notes (far → near so near notes are on top)
+    // Notes (far → near so near notes are on top), over all the tails
     if (judge) {
       const notes = judge.notes;
+      for (const n of notes) {
+        if (n.duration > 0 && n.time - t <= look && n.time + n.duration - t >= bottom) this._drawHold(n, t, look, bottom);
+      }
       for (let i = notes.length - 1; i >= 0; i--) {
         const n = notes[i];
         const dtHead = n.time - t;
-        const dtEnd = n.time + n.duration - t;
-        if (dtHead > look || dtEnd < bottom) continue;
-        if (n.duration > 0) this._drawHold(n, t, look, bottom);
         const hit = n.result && n.result !== 'miss';
-        if (hit || dtHead < bottom) continue;
-        if (n.lift) this._drawLift(n.lane, dtHead, look, n.result === 'miss');
-        else this._drawGem(n.lane, dtHead, look, n.result === 'miss');
+        if (hit || dtHead > look || dtHead < bottom) continue;
+        const missed = n.result === 'miss';
+        if (n.lift) this._drawArrow(n.lane, dtHead, look, missed ? THEME.missed : LANE_COLORS[n.lane], t);
+        else this._drawGem(n.lane, dtHead, look, missed);
       }
     }
 
@@ -219,6 +225,16 @@ export class Renderer {
       }
     }
 
+    // The arrow of a lift you hit floats up off its key
+    for (const r of this.risen) {
+      r.age += frameDt;
+      const p = Math.min(1, r.age / RISE);
+      g.globalAlpha = (1 - p) * (1 - p);
+      this._drawArrow(r.lane, 0, look, LANE_COLORS[r.lane], t, (0.06 + p * 0.18) * this.half);
+    }
+    g.globalAlpha = 1;
+    this.risen = this.risen.filter((r) => r.age < RISE);
+
     this.flashes.drawOver(g, fx);
 
     // Judgement popups
@@ -229,7 +245,7 @@ export class Renderer {
       g.globalAlpha = Math.max(0, 1 - p.age / 0.5);
       g.fillStyle = p.color;
       g.font = `700 ${Math.round(this.half * 0.07)}px ${THEME.font}`;
-      g.fillText(p.text, pos.x, pos.y - this.half * 0.18 - p.age * 60);
+      g.fillText(p.text, pos.x, pos.y - this.half * p.up - p.age * 60);
     }
     g.globalAlpha = 1;
     this.popups = this.popups.filter((p) => p.age < 0.5);
@@ -310,7 +326,7 @@ export class Renderer {
     const g = this.g;
     const p = this.project(dt, this._laneCenter(lane), look);
     const laneW = ((this.half * 2) / LANE_COUNT) * p.s;
-    const w = laneW * 0.72, h = w * 0.34, d = h * 0.32, r = h * 0.32;
+    const w = laneW * GEM, h = w * 0.34, d = h * 0.32, r = h * 0.32;
     const c = missed ? THEME.missed : LANE_COLORS[lane];
     const x = p.x - w / 2, y = p.y - h / 2;
 
@@ -324,57 +340,90 @@ export class Renderer {
     roundRect(g, x + w * 0.08, y + h * 0.16, w * 0.84, h * 0.22, h * 0.11); g.fill();
   }
 
-  // Lifts are hollow, see-through tiles with two arrows rising off them: let go here.
-  _drawLift(lane, dt, look, missed) {
-    const g = this.g;
-    const p = this.project(dt, this._laneCenter(lane), look);
-    const laneW = ((this.half * 2) / LANE_COUNT) * p.s;
-    const w = laneW * 0.72, h = w * 0.26, r = h * 0.4;
-    const c = missed ? THEME.missed : LANE_COLORS[lane];
-    const x = p.x - w / 2, y = p.y - h / 2;
-
-    roundRect(g, x, y, w, h, r);
-    g.fillStyle = alpha(c, 0.28); g.fill();
-    g.lineWidth = Math.max(1, w * 0.045);
-    g.strokeStyle = c; g.stroke();
-
-    // arrows: a paper-colored edge keeps them readable on top of a hold's tail
-    const aw = w * 0.24, ah = w * 0.17;
-    g.lineJoin = 'round';
-    g.lineCap = 'round';
-    for (let k = 1; k >= 0; k--) {
-      const ty = y - h * 0.1 - k * ah * 1.05;
-      g.beginPath();
-      g.moveTo(p.x - aw, ty); g.lineTo(p.x, ty - ah); g.lineTo(p.x + aw, ty);
-      g.strokeStyle = THEME.paperLight; g.lineWidth = w * 0.15; g.stroke();
-      g.strokeStyle = c; g.lineWidth = w * 0.08; g.stroke();
-    }
-    g.lineJoin = 'miter';
-    g.lineCap = 'butt';
+  /**
+   * What makes tails and arrows look like glass: bright edges in a dyed outline, and an end that
+   * stands out from the background, so nearly white in the dark and full dye on light paper.
+   */
+  _glass(color) {
+    const bright = mix(color, '#ffffff', THEME.dark ? 0.8 : 0.88);
+    return { bright, rim: THEME.dark ? alpha(color, 0.55) : color, end: THEME.dark ? bright : color };
   }
 
-  // Tails: a wide band with a lighter core. While you hold it, it fills in and shimmers.
+  /**
+   * The arrow at the end of a lift: let go when it reaches the line. It closes off the tail like a
+   * roof, in the tail's glass, with a fainter tip floating up from it.
+   * up: how far it has come off the key (pixels), once you hit it.
+   */
+  _drawArrow(lane, dt, look, color, t, up = 0) {
+    const g = this.g;
+    const p = this.project(dt, this._laneCenter(lane), look);
+    const half = TAIL * this.half * p.s, w = half * 2;
+    const { bright, rim, end } = this._glass(color);
+    // Everything on the highway runs toward one point, so the arrow does too.
+    const far = this.hitY - (this.hitY - this.horizonY) / (1 - S_FAR);
+    const at = (u, rise) => {
+      const k = 1 - (rise + up) / (p.y - far);
+      return [this.cx + (p.x + u * half - this.cx) * k, p.y - rise - up];
+    };
+    const path = (points) => { g.beginPath(); points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); };
+    const tip = w * 0.42, band = w * 0.32;
+    const chevron = (d) => [at(-1, d), at(0, tip + d), at(1, d), at(1, d - band), at(0, tip + d - band), at(-1, d - band)];
+
+    // glass up to the tip, where the tail stops
+    path([at(-1, 0), at(0, tip), at(1, 0)]); g.closePath();
+    g.fillStyle = alpha(bright, 0.7);
+    g.fill();
+    g.lineJoin = 'round';
+    path(chevron(0)); g.closePath();
+    g.strokeStyle = rim;
+    g.lineWidth = Math.max(1.2, w * 0.11);
+    g.stroke();
+    g.strokeStyle = bright;
+    g.lineWidth = Math.max(0.7, w * 0.055);
+    g.stroke();
+    g.fillStyle = end;
+    g.fill();
+
+    const float = (t * 1.6) % 1, before = g.globalAlpha;
+    g.globalAlpha = before * 0.6 * Math.sin(Math.PI * Math.min(1, float + 0.15));
+    path(chevron(w * (0.2 + 0.24 * float))); g.closePath();
+    g.fill();
+    g.globalAlpha = before;
+    g.lineJoin = 'miter';
+  }
+
+  // Tails: dyed glass with bright edges. While you hold it, it fills in and shimmers.
   _drawHold(n, t, look, bottom) {
     if (n.holdState === 'done') return;
     const g = this.g;
     const held = n.holdState === 'held';
     const dead = n.result === 'miss' || n.holdState === 'broken';
     const start = Math.max(held ? look * 0.011 : n.time - t, bottom); // held: from the key's top edge
-    const end = Math.min(n.time + n.duration - t, look);
-    if (end <= start) return;
+    const stop = n.time + n.duration - t, last = Math.min(stop, look);
+    if (last <= start) return;
     const c = this._laneCenter(n.lane), color = dead ? THEME.missed : LANE_COLORS[n.lane];
-    this._quad(start, end, c - 0.105, c + 0.105, look);
-    g.fillStyle = alpha(color, dead ? 0.35 : held ? 0.8 : 0.45);
-    g.fill();
-    this._quad(start, end, c - 0.04, c + 0.04, look);
-    g.fillStyle = alpha(mix(color, '#ffffff', 0.45), dead ? 0.2 : held ? 0.75 + 0.2 * Math.sin(t * 24) : 0.4);
-    g.fill();
-    // a bar where you can let go, unless there's a lift there
-    const stop = n.time + n.duration - t;
-    if (n.endsInLift || stop > look) return;
-    this._quad(Math.max(start, stop - look * 0.018), stop, c - 0.125, c + 0.125, look);
-    g.fillStyle = color;
-    g.fill();
+    const { bright, rim, end } = this._glass(color);
+    const strip = (x0, x1, fill, from = start) => { this._quad(from, last, x0, x1, look); g.fillStyle = fill; g.fill(); };
+
+    strip(c - TAIL, c + TAIL, alpha(color, dead ? 0.25 : held ? 0.8 : 0.4));
+    if (held) strip(c - TAIL * 0.45, c + TAIL * 0.45, alpha(bright, 0.4 + 0.2 * Math.sin(t * 24)));
+    g.globalAlpha = dead ? 0.45 : 1;
+    for (const side of [-1, 1]) {
+      const x = c + side * TAIL;
+      strip(x - 0.011, x + 0.011, rim);
+      strip(x - 0.005, x + 0.005, bright);
+    }
+    // Closed off where you can let go. A lift has its arrow there, and the glass gets lighter toward it.
+    if (n.endsInLift) {
+      const y = (dt) => this.project(dt, c, look).y, from = Math.max(start, stop - look * 0.08);
+      const light = g.createLinearGradient(0, y(stop), 0, y(stop - look * 0.08));
+      light.addColorStop(0, alpha(bright, 0.7));
+      light.addColorStop(1, alpha(bright, 0));
+      if (from < last) strip(c - TAIL, c + TAIL, light, from);
+    } else if (stop <= look) {
+      strip(c - TAIL * 1.25, c + TAIL * 1.25, end, Math.max(start, stop - look * 0.018));
+    }
+    g.globalAlpha = 1;
   }
 
   _drawHud(judge, t, timeline, title, difficulty) {

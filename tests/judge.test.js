@@ -58,8 +58,8 @@ test('multiplier climbs every 10 combo and caps at 4', () => {
   assert.equal(j.multiplier, 4);
 });
 
-test('a lift is hit by letting go, not by pressing', () => {
-  const chart = [{ time: 1, lane: 0 }, { time: 1.5, lane: 0, lift: true }, { time: 2, lane: 0 }];
+test('a lift: press the note, let go at its arrow', () => {
+  const chart = [{ time: 1, lane: 0, duration: 0.5, lift: true }, { time: 2, lane: 0 }];
   const j = new Judge(chart);
   j.press(0, 1);
   const lift = j.release(0, 1.51);
@@ -69,13 +69,13 @@ test('a lift is hit by letting go, not by pressing', () => {
   assert.ok(j.isFinished());
   assert.equal(j.deltas.length, 2, 'lifts leave the audio offset advice alone');
 
-  // pressing on it does nothing, but gets the finger down for it
+  // pressing at the arrow does nothing, but gets the finger down for it
   const late = new Judge(chart);
   assert.equal(late.press(0, 1.45), null);
-  assert.equal(late.counts.miss, 1, 'only the tap before it');
+  assert.equal(late.counts.miss, 1, 'only the press');
   assert.equal(late.release(0, 1.56).result, 'great');
 
-  // letting go too early costs nothing by itself, never letting go does
+  // after letting go too early there's still time to press again and hit the arrow
   const early = new Judge(chart);
   early.press(0, 1);
   assert.equal(early.release(0, 1.2), null);

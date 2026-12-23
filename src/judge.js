@@ -3,8 +3,9 @@
 //
 // All times are in seconds on the song clock (0 = start of the audio file).
 //
-// Lifts are hit by release(), not press(). A chart marks them with `lift: true` (src/lifts.js); in
-// here every lift is a note of its own, so a hold that ends in one becomes two notes.
+// A note with `lift: true` ends in a lift (src/lifts.js): you press the note, and let go at its end.
+// Both are judged, so in here it's two entries: the hold, hit by press(), and the lift at its end,
+// hit by release().
 
 import {
   LANE_COUNT, WINDOWS, POINTS, SUSTAIN_POINTS_PER_SEC,
@@ -22,7 +23,7 @@ export function gradeFor(absDelta) {
 export class Judge {
   constructor(notes) {
     this.notes = notes
-      .flatMap((n) => (n.lift && n.duration
+      .flatMap((n) => (n.lift
         ? [{ ...n, lift: false, endsInLift: true }, { time: n.time + n.duration, lane: n.lane, lift: true }]
         : [n]))
       .map((n, i) => ({
@@ -30,8 +31,8 @@ export class Judge {
         time: n.time,
         lane: n.lane,
         duration: n.duration || 0,
-        lift: !!n.lift,
-        endsInLift: !!n.endsInLift, // a hold with a lift at its end
+        lift: !!n.lift,     // the moment to let go, at the end of a hold
+        endsInLift: !!n.endsInLift, // the hold it belongs to
         result: null,       // 'perfect' | 'great' | 'good' | 'miss'
         delta: 0,           // hit time - note time (negative = early)
         holdState: null,    // 'held' | 'broken' | 'done'

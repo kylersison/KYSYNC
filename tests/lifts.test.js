@@ -21,7 +21,11 @@ test('long holds that end on the beat or an 8th end in a lift', () => {
   assert.deepEqual(lifts([note(0, 1, 2), note(0, 3, 2)]), [2, 2], 'both keys of a chord');
 });
 
-test('the last of a few notes on the same key becomes a lift', () => {
+test('the last two of a few notes on the same key become one note with a lift', () => {
+  const lift = (from, to, lane) => ({ ...note(from, lane, to - from), lift: true });
+  const made = (notes) => addLifts(notes, { level: 'expert', beats, beatLen: BEAT });
+  assert.deepEqual(made([note(0, 2), note(1, 2), note(2, 4)]), [lift(0, 1, 2), note(2, 4)], 'no second note where you let go');
+  assert.deepEqual(made([note(0, 2), note(0.5, 2), note(1, 2), note(2, 4)]), [note(0, 2), lift(0.5, 1, 2), note(2, 4)]);
   assert.deepEqual(lifts([note(0, 2), note(1, 2), note(2, 4)]), [1]);
   assert.deepEqual(lifts([note(0, 2), note(0.5, 2), note(1, 2), note(2, 4)]), [1]);
   assert.deepEqual(lifts([note(0, 2), note(1, 2), note(2, 4)], 'medium'), [], 'not on medium');
@@ -38,7 +42,7 @@ test('lifts are at least a bar apart, also from one batch of notes to the next',
   assert.deepEqual(lifts(holds, 'expert', { last: -1 * BEAT }), [3, 7, 11, 15, 19, 23]);
 });
 
-test('in a live song: lifts can all be played, and change nothing else about the notes', () => {
+test('in a live song: every lift is one note, pressed at its start and let go at its end', () => {
   // the lead repeats keys, the bass holds, over drums
   const song = { lead: [], bass: [], drums: [] };
   for (let beat = 0; beat < 80; beat++) {
@@ -59,22 +63,17 @@ test('in a live song: lifts can all be played, and change nothing else about the
       const ends = notes.filter((n) => n.lift).map((n) => n.time + n.duration);
       ends.slice(1).forEach((t, i) => assert.ok(t - ends[i] > 4 * BEAT * 0.9, `${name} ${level}: ${ends[i]}, ${t}`));
 
-      // a perfect player: every key goes down on its note and up at its end, or halfway to the next note
+      assert.ok(notes.every((n) => !n.lift || n.duration >= 0.25), `${name} ${level}: a lift with no time to hold it`);
+
+      // a perfect player: every key goes down on its note, and up at its end
       const judge = new Judge([]);
       for (const s of steps) judge.add((name === 'full' ? s.difficulties : s.parts[name])[level]);
-      const does = [];
-      for (const lane of judge.lanes) {
-        lane.forEach((n, i) => {
-          if (n.lift) return does.push({ t: n.time, up: true, lane: n.lane });
-          does.push({ t: n.time, lane: n.lane });
-          if (!lane[i + 1]?.lift) does.push({ t: n.duration ? n.time + n.duration : n.time + 0.05, up: true, lane: n.lane });
-        });
-      }
+      const does = notes.flatMap(({ time, lane, duration }) => [{ t: time, lane }, { t: time + (duration || 0.05), up: true, lane }]);
       does.sort((a, b) => a.t - b.t || !!b.up - !!a.up);
       for (const { t, up, lane } of does) { if (up) judge.release(lane, t); else judge.press(lane, t); }
       judge.update(1000);
       assert.equal(judge.counts.perfect, judge.notes.length, `${name} ${level}`);
-      assert.equal(judge.notes.length, notes.length + notes.filter((n) => n.lift && n.duration).length);
+      assert.equal(judge.notes.length, notes.length + notes.filter((n) => n.lift).length, 'pressing and letting go both count');
       assert.equal(judge.holdKept, judge.holdsResolved);
       assert.ok(judge.isFinished());
     }
