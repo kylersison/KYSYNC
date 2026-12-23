@@ -6,7 +6,7 @@ import { features } from '../src/ml/features.js';
 import { downsample } from '../src/analysis.js';
 
 // The weights here are tiny and random, made by `python ml/export.py --fixture`. The trained
-// model is private and never needed for these tests.
+// model (public/model/) isn't needed for these tests.
 
 const here = (path) => new URL(path, import.meta.url);
 const json = (path) => JSON.parse(readFileSync(here(path)));

@@ -4,10 +4,9 @@ dist/
 *.log
 .env
 
-# machine learning: downloaded charts, features, environments and training runs stay local
+# machine learning: downloaded charts, sound measurements, environments and training runs stay
+# local. Only the finished model (public/model/) is published.
 ml/data/
 ml/runs/
 ml/.venv/
 __pycache__/
-# the trained model is private: never commit or deploy it
-public/model/

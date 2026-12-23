@@ -40,12 +40,12 @@ It assumes a steady tempo, so studio-recorded pop, rock, EDM and J-pop work best
 
 ### Playing one instrument
 
-With the trained model on your computer, the menu also has **Instrument**: Full song, Vocals, Lead, Bass or Drums. You always hear the whole song; the choice only changes which notes you play. Best scores are kept separately for each.
+**Instrument** in the menu picks what you play: Full song, Vocals, Lead, Bass or Drums. You always hear the whole song; the choice only changes which notes you play. Best scores are kept separately for each.
 
 - **Expert** is the model's own notes. The easier levels keep the ones it's surest of, with the same minimum gaps as above. Easy uses the middle three lanes and no chords, and Medium only has chords on the first beat of a bar.
 - **Full song** follows one instrument at a time: the singer, else the lead, else bass or drums. It changes on bar lines, and when that instrument rests for a bar or more, another one fills in until it's back (`src/ml/arrange.js`).
 
-The model is a small neural net. It's private: it lives in `public/model/`, which git ignores, so the web page never has it. Without it the choice is hidden and the notes are made with the steps above. The same goes for any stretch of a song where the model fails or is still loading. A build made on your computer has a copy in `dist/model/`, so don't publish that one.
+These notes come from a small neural net in `public/model/` that runs in your browser, so the song never leaves your computer. Without those files the choice is hidden and the notes are made with the steps above. The same goes for any stretch of a song where the model fails or is still loading.
 
 ## Themes
 

@@ -7,8 +7,8 @@ import { LiveCharter } from './liveChart.js';
 let charter = null;
 let model = { analyse: () => null }; // no answer while it loads: the first notes don't wait for it
 
-// The trained model is private, so the public page has no file at this address. The glob is an
-// import that may find nothing, for a checkout without the code that runs it.
+// The game also works without the trained model (public/model/). The glob is an import that may
+// find nothing, for a checkout without the code that runs it.
 async function load() {
   try {
     const code = await import.meta.glob('./ml/model.js')['./ml/model.js']?.();
