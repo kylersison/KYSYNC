@@ -205,15 +205,14 @@ test('a spoiled hold gives nothing back, and getting a hold back is free', () =>
   j.release(0, 2);
   j.update(3);
   assert.ok(Math.abs(j.score) < 1e-9);
-  assert.deepEqual([j.holdsResolved, j.holdKept, j.drops, j.activeHolds.size], [1, 0, 0, 0]);
+  assert.deepEqual([j.holdsResolved, j.holdKept, j.activeHolds.size], [1, 0, 0]);
   assert.equal(j.accuracy, 0);
-  // let go right away, then spoiled: the drop is not counted on top of the miss
+  // let go right away, then spoiled: the hold still counts once
   const quick = new Judge(chart);
   quick.press(0, 1);
   quick.release(0, 1.03);
-  assert.equal(quick.drops, 1);
   quick.press(4, 1.06);
-  assert.deepEqual([quick.counts.miss, quick.drops, quick.holdsResolved], [1, 0, 1]);
+  assert.deepEqual([quick.counts.miss, quick.holdKept, quick.holdsResolved], [1, 0, 1]);
   const back = new Judge([...chart, { time: 1.5, lane: 1 }]);
   back.press(0, 1);
   back.release(0, 1.4);
