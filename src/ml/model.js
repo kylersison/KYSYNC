@@ -335,6 +335,19 @@ function pickHold(score, bar) {
 }
 
 /**
+ * A drawn out or soft syllable can look likely in two places. Of notes less than `least` seconds
+ * apart only the likelier one stays. Those already handed out always stay.
+ */
+function spread(played, given, spots, chance, least) {
+  const rank = (i) => (given.has(i) ? 2 : chance(i));
+  const kept = [];
+  for (const i of [...played].sort((a, b) => rank(b) - rank(a))) {
+    if (given.has(i) || kept.every((j) => Math.abs(spots[i].time - spots[j].time) >= least)) kept.push(i);
+  }
+  return kept.sort((a, b) => a - b);
+}
+
+/**
  * Notes that were handed out before stand as they were given: the new ones carry on from them.
  * Returns the spots to play, and what is already settled at some of them.
  */
@@ -462,7 +475,8 @@ class ChartModel {
    *   place on the grid and are left out.
    */
   analyse({ samples, rate, beats, firstBeat = 0, past = {} }) {
-    const { parts, bars, holds, tables, chords, heat, hold_bars: holdBars } = this.manifest, { rhythm, hand } = this.layers;
+    const { parts, bars, holds, tables, chords, heat, hold_bars: holdBars, spacing = {} } = this.manifest;
+    const { rhythm, hand } = this.layers;
     const empty = { presence: 0, notes: [] };
     if (beats.length < 2 || samples.length < 2 * 4096) return { parts: Object.fromEntries(OUT_PARTS.map((p) => [p, { ...empty }])) };
     const { spots, h, p } = this._hear({ samples, rate, beats });
@@ -473,14 +487,16 @@ class ChartModel {
       let presence = 0;
       for (let i = 0; i < spots.length; i++) presence += sigmoid(active[i * parts.length + part]) / spots.length;
       const picked = pickSpots(p, parts.length, part, bars[name]);
-      const { played, given } = carryOn(picked, past[name] ?? [], spots, holds);
+      const carried = carryOn(picked, past[name] ?? [], spots, holds), { given } = carried;
+      const chance = (at) => p[at * parts.length + part];
+      const played = spacing[name] ? spread(carried.played, given, spots, chance, spacing[name]) : carried.played;
       const luck = (i, chord) => heat[name] * luckOf(part, firstBeat + spots[played[i]].beat, spots[played[i]].sub, chord);
       const chosen = playNotes(played, part, h, hand, tables, { allowed: chords, luck, holdBar: holdBars[name], given });
       const notes = played.map((at, i) => {
-        const { beat, sub, time, length } = spots[at], chance = p[at * parts.length + part];
+        const { beat, sub, time, length } = spots[at];
         return {
           beat, sub, time,
-          p: given.has(at) ? Math.max(chance, bars[name]) : chance,
+          p: given.has(at) ? Math.max(chance(at), bars[name]) : chance(at),
           lanes: LANES.filter((lane) => chosen.chords[i] & (1 << lane)),
           hold: given.get(at)?.hold ?? (holdLength(holds[chosen.holds[i]], (played[i + 1] ?? Infinity) - at - 2, holds[1]) * length) / SUBS,
         };

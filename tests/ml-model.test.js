@@ -124,6 +124,26 @@ test('heard again two seconds later, notes already handed out stay and the rest 
   }
 });
 
+test('a part with a least spacing keeps only the likelier of two close notes', () => {
+  const manifest = json('fixtures/ml-model.json'), weights = new Uint8Array(readFileSync(here('fixtures/ml-model.bin')));
+  const input = { samples: testSound(24000, 8), rate: 24000, beats: everyHalfSecond(16) };
+  const free = createModel(manifest, weights).analyse(input).parts;
+  const gaps = (notes) => notes.slice(1).map((n, i) => n.time - notes[i].time);
+  const least = Math.min(...gaps(free.vocals.notes)) * 1.5;
+  const model = createModel({ ...manifest, spacing: { vocals: least } }, weights);
+  const spaced = model.analyse(input).parts;
+  assert.ok(spaced.vocals.notes.length < free.vocals.notes.length && spaced.vocals.notes.length > 0);
+  assert.ok(gaps(spaced.vocals.notes).every((gap) => gap >= least));
+  assert.deepEqual(spaced.drums, free.drums);
+  // the likeliest note of all can't have lost to another
+  const best = free.vocals.notes.reduce((a, b) => (b.p > a.p ? b : a));
+  assert.ok(spaced.vocals.notes.some((n) => n.time === best.time));
+  // notes already handed out stay, however close together
+  const given = free.vocals.notes.map((n) => ({ time: n.time, lanes: n.lanes, hold: n.hold }));
+  const again = model.analyse({ ...input, past: { vocals: given } }).parts.vocals.notes;
+  assert.ok(given.every((n) => again.some((m) => Math.abs(m.time - n.time) < 1e-9)));
+});
+
 test('volume makes no difference, and silence or too little sound is no trouble', () => {
   const model = tiny(), beats = everyHalfSecond(12);
   const loud = testSound(24000, 6), quiet = loud.map((v) => v * 0.2);
