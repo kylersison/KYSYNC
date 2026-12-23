@@ -15,13 +15,25 @@ npm run build    # static build in dist/
 
 Paste a Spotify, YouTube or Apple Music song link in the menu and press **Play**. Needs Chrome or Edge on a computer, signed in to that service in the browser.
 
-1. The song opens in a small player window.
-2. Click **Connect**, pick that window's tab, then **Share with audio**. The next song in the same window skips this (YouTube asks every time).
-3. Press play in the player window, then click back on KySync. The game starts by itself about 14 seconds after the song does.
+1. A small player window opens, empty for now.
+2. Click **Connect**, pick the **KySync player** tab, then **Share with audio**. The song loads once it's shared, so none of it plays unheard. The next song in the same window skips this (YouTube asks every time).
+3. Check **Song length** on KySync. It fills itself in for YouTube, Apple Music and (with the relay below) Spotify; if it's empty, type the time the player shows.
+4. Press play in the player window, then click back on KySync. The game starts by itself about 14 seconds after the song does.
+
+**Spotify song lengths.** Spotify doesn't let other web pages read a track's length, so a tiny relay does it (`relay/spotify-length.js`): it reads the length off the track's embed page and hands back only that number. `npm run dev` runs it for you. For the published site, deploy it once to Cloudflare (free account), from the project folder:
+
+```bash
+npx wrangler login
+npx wrangler deploy --config relay/wrangler.toml
+```
+
+The address it prints goes in `DEPLOYED_RELAY` in `src/links.js` (change it there if you deploy your own). It isn't an official Spotify feature, so if their page changes, the box goes back to being typed by hand.
+
+**Song starts partway?** The game always loads a link from the top (a time in a copied YouTube link is dropped). Spotify can still pick up where you were if you'd just been listening to that track: cancel, drag it back to 0:00, pause, and paste the link again.
 
 **No sound with Spotify?** If the desktop app is open, Spotify may play there instead. Click the speaker icon in the player window and choose **This web browser**.
 
-Browsers don't let a page read another site's audio, so KySync listens to the shared tab, mutes it, and plays it back late. The delay is what gives it time to make notes before you hear them (`src/live.js`, `src/liveChart.js`). The recording stays in memory and is dropped when you leave the song. The game plays the whole song, outro included, and then shows your results. A song is over after 5 seconds of silence, or 1.5 when it's already as long as YouTube, Apple or MusicBrainz says it is (`src/songEnd.js`). Ads get charted too, and a song that runs straight into the next one keeps going: pause → **End song and see results**.
+Browsers don't let a page read another site's audio, so KySync listens to the shared tab, mutes it, and plays it back late. The delay is what gives it time to make notes before you hear them (`src/live.js`, `src/liveChart.js`). The recording stays in memory and is dropped when you leave the song. The game plays the whole song, outro included, and then shows your results. A song is over after 5 seconds of silence, or 1.5 when it's already as long as YouTube, Apple or MusicBrainz says it is (`src/songEnd.js`). If the player starts the same song over, the game stops there: it listens for the opening coming round again, and near the song's length any new sound after a short break counts as the end. When the length is known, recording also stops right after it whatever is playing (a second after, for a typed length), which is what keeps the next song out. A break early in the recording is taken for an ad ending, and the length is counted from there. Ads get charted too, and a song that runs straight into the next one keeps going: pause → **End song and see results**.
 
 These services restrict recording and Spotify's developer rules don't allow games, so treat this as a personal feature.
 
@@ -109,7 +121,7 @@ Edits are saved automatically. **Save this theme** adds it to your list, **Copy 
 ## Reading the screen
 
 - **Timeline:** along the top, with the time played on the left and the song's length on the right. Solid blocks are where you play, and empty stretches are gaps of 2 seconds or more. Notes are made while the song plays, so the first time through it only fills in about 10 seconds ahead; the thin line after that is what isn't charted yet. Retry shows everything charted so far. Once you finish a song, the next time you paste its link the whole timeline is there from the start, for every instrument and difficulty.
-  The length comes from YouTube, Apple, or (for Spotify, which doesn't share it) MusicBrainz. If they don't know the song it shows `–:––` until the end of the song has been recorded.
+  The length comes from YouTube, Apple, or (for Spotify) the relay, with MusicBrainz as a backup. If they don't know the song it shows `–:––` until the end of the song has been recorded.
   The game remembers the length and the notes' places (not the sound) of your last 200 finished songs, in your browser only (`src/memory.js`).
 - **Top left:** score (counts up), accuracy with your live grade, and the streak bar: 10 pips toward the next multiplier, all lit in vermilion once you're at ×4.
 - **Judgement tally:** Perfect / Great / Good / Miss counts, each flashing as it goes up. Left of the highway.

@@ -1,5 +1,10 @@
 // Song links: what service they point at, and the song's name and length.
 
+// Where Spotify track lengths come from (relay/spotify-length.js). The dev server does it itself;
+// the published site needs the address of the deployed Worker here, and '' means there isn't one.
+const DEPLOYED_RELAY = 'https://kysync-spotify-length.kylersison.workers.dev';
+const RELAY = import.meta.env?.DEV ? '/spotify-length' : DEPLOYED_RELAY;
+
 /** Pasted text → { url, service, id } or null. */
 export function parseLink(text) {
   const raw = text.trim();
@@ -9,6 +14,7 @@ export function parseLink(text) {
   let url;
   try { url = new URL(full); } catch { return null; }
   if (!/^https?:$/.test(url.protocol)) return null;
+  url.hash = '';
   const host = url.hostname.replace(/^www\./, '');
 
   if (host === 'open.spotify.com' || host === 'spotify.link') {
@@ -17,6 +23,10 @@ export function parseLink(text) {
   }
   if (host === 'youtu.be' || host === 'youtube.com' || host.endsWith('.youtube.com')) {
     const id = host === 'youtu.be' ? url.pathname.slice(1) : url.searchParams.get('v') || url.pathname.split('/').pop();
+    // a link copied partway through says where to start, and the game wants the whole song
+    url.searchParams.delete('start');
+    url.searchParams.delete('time_continue');
+    url.searchParams.set('t', '0s');
     return { url: url.href, service: 'YouTube', id };
   }
   if (host === 'music.apple.com') {
@@ -48,7 +58,7 @@ export async function lookupTitle(link) {
 
 /**
  * Song length in seconds, or null if nobody will say. Spotify doesn't give it to other pages,
- * so for Spotify it comes from MusicBrainz, which knows many songs but not all.
+ * so for Spotify it comes from the relay, or failing that MusicBrainz, which knows few of them.
  */
 export async function lookupLength({ service, id, url }) {
   try {
@@ -59,12 +69,22 @@ export async function lookupLength({ service, id, url }) {
       return results.find((r) => r.trackTimeMillis)?.trackTimeMillis / 1000 || null;
     }
     if (service === 'Spotify' && url.includes('/track/')) {
+      const seconds = await relayLength(id);
+      if (seconds) return seconds;
       const track = encodeURIComponent(`https://open.spotify.com/track/${id}`);
       const { relations } = await getJson(`https://musicbrainz.org/ws/2/url?resource=${track}&inc=recording-rels&fmt=json`);
       return relations.find((r) => r.recording?.length)?.recording.length / 1000 || null;
     }
   } catch { /* the game can do without it */ }
   return null;
+}
+
+async function relayLength(id) {
+  if (!RELAY) return null;
+  try {
+    const res = await fetch(`${RELAY}?id=${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(8000) });
+    return res.ok ? (await res.json()).seconds || null : null;
+  } catch { return null; }
 }
 
 /** MusicBrainz often answers "busy, try again", so ask up to four times. */

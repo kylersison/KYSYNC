@@ -14,6 +14,12 @@ export function clock(seconds) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/** "3:07" → seconds, or null if it isn't a time like that. */
+export function parseClock(text) {
+  const m = text.trim().match(/^(\d{1,2}):([0-5]\d)$/);
+  return m && (m[1] > 0 || m[2] > 0) ? m[1] * 60 + Number(m[2]) : null;
+}
+
 /** Stretches with something to play, as [{ start, end }]. notes: { time, duration }, in order. */
 export function playedParts(notes, rest = REST) {
   const out = [];

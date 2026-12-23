@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- The title is what you pick from Chrome's sharing list. -->
+    <title>KySync player: share this tab</title>
+    <style>
+      body {
+        margin: 0;
+        height: 100vh;
+        display: grid;
+        place-content: center;
+        padding: 24px;
+        text-align: center;
+        background: #ebdfc4;
+        color: #2a2722;
+        font-family: system-ui, sans-serif;
+        line-height: 1.5;
+      }
+      h1 { margin: 0 0 8px; font-size: 22px; }
+      p { margin: 0; }
+    </style>
+  </head>
+  <body>
+    <!-- The player window waits here, silent, until its sound is shared (src/live.js). -->
+    <div>
+      <h1>Your song loads here</h1>
+      <p>Go back to KySync, click <b>Connect</b> and pick this tab.<br />The song starts after that, so none of it is missed.</p>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,4 @@
+# Cloudflare Worker settings: npx wrangler deploy --config relay/wrangler.toml
+name = "kysync-spotify-length"
+main = "spotify-length.js"
+compatibility_date = "2026-12-01"
