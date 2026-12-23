@@ -31,11 +31,21 @@ These services restrict recording and Spotify's developer rules don't allow game
 
 1. Short-time FFT → spectral flux: how much new sound appears every ~12 ms, and how much of it is bass.
 2. Tempo from autocorrelation, then BPM and beat phase fine-tuned, weighted toward bass hits so the grid locks onto the downbeat. Each stretch of the song votes on the tempo, so one odd section doesn't change it.
-3. Onsets snapped to a 16th-note grid; the strongest become notes, and the very strongest downbeats become two-key chords.
+3. Hits snapped to a 16th-note grid. How strong a hit is mixes overall loudness, the vocal and melody range, and sharpness, each compared with the few seconds around it, so a melody can stand out next to drums and a quiet verse still gets notes. A rhythm that repeats every bar or two gets a boost, so it's charted the same each time.
+   Notes are then the set of hits worth the most together that keeps the minimum gap, on or off the beat (Easy stays on the beat). The very strongest downbeats become two-key chords.
 4. Lane by brightness: low sounds on the left, high sounds on the right.
-5. Holds: a note becomes a hold when the sound keeps ringing after it (loudness stays up and nothing hits hard) for at least 1–2 beats, depending on difficulty. Weak notes picked inside that stretch are folded into the hold. Holds end on an 8th and leave half a beat before the next note; at most 45% of notes become holds.
+5. Holds: a note becomes a hold when the sound keeps ringing after it (loudness stays up and nothing hits hard) for at least 1–2 beats, depending on difficulty. Weak notes picked inside that stretch are folded into the hold, and something strong hitting ends it. Holds end on an 8th and leave half a beat before the next note; at most 45% of notes become holds.
 
 It assumes a steady tempo, so studio-recorded pop, rock, EDM and J-pop work best; live recordings or songs with tempo changes will drift.
+
+### Playing one instrument
+
+With the trained model on your computer, the menu also has **Instrument**: Full song, Vocals, Lead, Bass or Drums. You always hear the whole song; the choice only changes which notes you play. Best scores are kept separately for each.
+
+- **Expert** is the model's own notes. The easier levels keep the ones it's surest of, with the same minimum gaps as above. Easy uses the middle three lanes and no chords, and Medium only has chords on the first beat of a bar.
+- **Full song** follows one instrument at a time: the singer, else the lead, else bass or drums. It changes on bar lines, and when that instrument rests for a bar or more, another one fills in until it's back (`src/ml/arrange.js`).
+
+The model is a small neural net. It's private: it lives in `public/model/`, which git ignores, so the web page never has it. Without it the choice is hidden and the notes are made with the steps above. The same goes for any stretch of a song where the model fails or is still loading. A build made on your computer has a copy in `dist/model/`, so don't publish that one.
 
 ## Themes
 
@@ -107,6 +117,8 @@ src/
   live.js         player window, tab sharing, and recording a live song
   live.worklet.js records the shared tab and plays it back late
   liveChart.js    charts a song while it's still coming in (live.worker.js runs it)
+  ml/             the trained model: features.js and model.js run it, arrange.js turns its
+                  answer into charts for every instrument and level
   theme.js        live colors (THEME etc.), paper texture, keycap drawing
   themes.js       theme presets, saved themes, applying a theme to canvas + CSS
   themePanel.js   the Theme screen (presets, color pickers, brightness, texture)

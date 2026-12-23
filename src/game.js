@@ -4,7 +4,7 @@
 // song's notes and length keep growing during the game.
 
 import {
-  LANE_COUNT, LANE_KEYS, DIFFICULTY_ORDER, LEAD_IN, RESUME_COUNTDOWN,
+  LANE_COUNT, LANE_KEYS, DIFFICULTY_ORDER, INSTRUMENTS, LEAD_IN, RESUME_COUNTDOWN, chartFor,
 } from './constants.js';
 import { AudioEngine } from './audio.js';
 import { Judge } from './judge.js';
@@ -52,6 +52,7 @@ export class Game {
     this.renderer = new Renderer(canvas);
     this.settings = {
       difficulty: store.get('difficulty', 'medium'),
+      instrument: store.get('instrument', 'full'),
       speed: store.get('speed', 1.5),
       offsetMs: store.get('offsetMs', 0),
       volume: store.get('volume', 80),
@@ -61,6 +62,8 @@ export class Game {
     this.engine.setVolume(this.settings.volume / 100);
     this.state = 'menu';
     this.keysDown = new Array(LANE_COUNT).fill(false);
+    this.hasModel = false;               // single instruments need the trained model
+    this.instrument = 'full';            // what this song is played on
     this.judge = null;
     this.song = null;
     this.resumeAt = 0;                   // song time where the resume countdown hands back control
@@ -81,12 +84,25 @@ export class Game {
     return 1.6 / this.settings.speed;
   }
 
+  /** "Vocals · hard", or just the difficulty when there's no choice of instrument. */
+  get chartName() {
+    const { difficulty } = this.settings;
+    return this.hasModel ? `${INSTRUMENTS[this.instrument]} · ${difficulty}` : difficulty;
+  }
+
+  /** Whether there's a trained model (src/live.worker.js finds out while the menu shows). */
+  setModel(ready) {
+    this.hasModel = ready;
+    this._renderSettings();
+  }
+
   // ---------- flow ----------
 
   /** Start a song from its first note. */
   start(song) {
     this.song = song;
-    this.judge = new Judge(song.chart.difficulties[this.settings.difficulty]);
+    this.instrument = this.hasModel && this.settings.instrument in INSTRUMENTS ? this.settings.instrument : 'full';
+    this.judge = new Judge(chartFor(song.chart, this.instrument)[this.settings.difficulty]);
     this.duration = song.live.duration;
     this.keysDown.fill(false);
     this.engine.play(song.live.player, LEAD_IN);
@@ -105,7 +121,7 @@ export class Game {
 
   /** More notes, charted while the song plays. */
   addNotes(song, part) {
-    if (this.song === song) this.judge?.add(part.difficulties[this.settings.difficulty]);
+    if (this.song === song) this.judge?.add(chartFor(part, this.instrument)[this.settings.difficulty]);
   }
 
   _leaveSong() {
@@ -169,19 +185,20 @@ export class Game {
     const j = this.judge;
     const { chart, id } = this.song;
     const { difficulty } = this.settings;
-    const key = `best.highway.${id}.${difficulty}`;
+    const { instrument } = this;
+    const key = `best.highway.${id}.${instrument === 'full' ? '' : `${instrument}.`}${difficulty}`;
     const prevBest = store.get(key, 0);
     const score = Math.floor(j.score);
     if (score > prevBest) store.set(key, score);
 
     const grade = gradeOf(j);
     const badge = badgeOf(j);
-    const level = chartLevel(chart.difficulties[difficulty], chart);
+    const level = chartLevel(chartFor(chart, instrument)[difficulty], chart);
     $('#r-grade').textContent = grade;
     $('#r-grade').dataset.grade = grade;
     $('#r-badge').textContent = badge;
     show($('#r-badge'), !!badge);
-    $('#r-title').textContent = `${chart.title} · ${difficulty} · Lv ${level.stars}`;
+    $('#r-title').textContent = `${chart.title} · ${this.chartName} · Lv ${level.stars}`;
     $('#r-score').textContent = score.toLocaleString();
     $('#r-best').textContent = score > prevBest ? 'New best!' : `Best ${prevBest.toLocaleString()}`;
     $('#r-acc').textContent = `${(j.accuracy * 100).toFixed(1)}%`;
@@ -268,7 +285,7 @@ export class Game {
         barPhase: chart ? chart.barPhase : 0,
         duration: this.duration,
         title: chart?.title,
-        difficulty: chart ? this.settings.difficulty : '',
+        difficulty: chart ? this.chartName : '',
       });
     } catch (err) {
       if (!this._drawErrorLogged) { console.error('Draw error:', err); this._drawErrorLogged = true; }
@@ -412,6 +429,18 @@ export class Game {
       });
       diffs.appendChild(b);
     }
+
+    for (const [id, label] of Object.entries(INSTRUMENTS)) {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.dataset.instrument = id;
+      b.addEventListener('click', () => {
+        this.settings.instrument = id;
+        store.set('instrument', id);
+        this._renderSettings();
+      });
+      $('#instruments').appendChild(b);
+    }
   }
 
   _renderSettings() {
@@ -427,6 +456,10 @@ export class Game {
     this.renderer.flashes.enabled = s.flashes;
     for (const b of document.querySelectorAll('#diffs button')) {
       b.classList.toggle('active', b.dataset.diff === s.difficulty);
+    }
+    show($('#instrument-choice'), this.hasModel);
+    for (const b of document.querySelectorAll('#instruments button')) {
+      b.classList.toggle('active', b.dataset.instrument === s.instrument);
     }
   }
 }

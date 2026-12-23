@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spectralFlux, estimateTempo, trackBeats, buildCharts } from '../src/analysis.js';
+import { spectralFlux, estimateTempo, trackBeats, buildCharts, DIFFS } from '../src/analysis.js';
 
 /** The whole pipeline on a full song. */
 function chartOf(samples, rate) {
@@ -68,23 +68,24 @@ function driftingSong({ seconds = 50, rate = 44100 } = {}) {
     const s0 = Math.floor(t * rate);
     for (let i = 0; i < len * rate && s0 + i < out.length; i++) out[s0 + i] += fn(i / rate);
   };
-  const beats = [];
+  const beats = [], hits = [];
   let t = 0.8, b = 0;
   while (t < seconds - 1) {
     const bpm = 116 + 12 * (t / seconds);
     const beat = 60 / bpm;
     beats.push(t);
+    hits.push(t, t + beat / 2, t + beat * 0.75);
     if (b % 2 === 0) add(t, (x) => 0.9 * Math.sin(2 * Math.PI * (55 + 90 * Math.exp(-x * 30)) * x) * Math.exp(-x * 9), 0.35);
     else add(t, (x) => rand() * 0.5 * Math.exp(-x * 22), 0.2);
     add(t + beat / 2, (x) => rand() * 0.35 * Math.exp(-x * 60), 0.06); // loud off-beat hat
     add(t + beat * 0.75, (x) => 0.3 * Math.sign(Math.sin(2 * Math.PI * 110 * x)) * Math.exp(-x * 12), 0.15); // syncopated synth
     t += beat; b++;
   }
-  return { samples: out, beats, rate };
+  return { samples: out, beats, hits, rate };
 }
 
 test('beat tracker follows tempo drift; easy notes sit on the beat', () => {
-  const { samples, beats, rate } = driftingSong();
+  const { samples, beats, hits, rate } = driftingSong();
   const chart = chartOf(samples, rate);
   const nearest = (list, x) => list.reduce((m, y) => Math.min(m, Math.abs(y - x)), Infinity);
 
@@ -92,11 +93,9 @@ test('beat tracker follows tempo drift; easy notes sit on the beat', () => {
   const onBeat = tracked.filter((b) => nearest(beats, b) < 0.025).length / tracked.length;
   assert.ok(onBeat > 0.9, `tracked beats on true beats: ${onBeat}`);
 
-  for (const d of ['easy', 'medium']) {
-    const notes = chart.difficulties[d];
-    const ok = notes.filter((n) => nearest(beats, n.time) < 0.03).length / notes.length;
-    assert.ok(ok > 0.9, `${d} notes on beats: ${ok}`);
-  }
+  const share = (d, list) => chart.difficulties[d].filter((n) => nearest(list, n.time) < 0.03).length / chart.difficulties[d].length;
+  assert.ok(share('easy', beats) > 0.9, `easy notes on beats: ${share('easy', beats)}`);
+  for (const d of ['medium', 'hard']) assert.ok(share(d, hits) > 0.9, `${d} notes on hits: ${share(d, hits)}`);
   // Density: easy well under one note per beat, expert the densest
   const perBeat = (d) => chart.difficulties[d].length / beats.length;
   assert.ok(perBeat('easy') < 0.5, `easy ${perBeat('easy')}`);
@@ -149,4 +148,73 @@ test('ringing notes become holds, drum hits do not', () => {
   const drums = chartOf(loop.samples, loop.rate).difficulties.expert;
   const holdShare = drums.filter((n) => n.duration > 0).length / drums.length;
   assert.ok(holdShare < 0.1, `drum loop hold share ${holdShare}`);
+});
+
+// Drums on every beat, plus a short melody note wherever `melody(beat number)` gives an offset.
+// `gain(t)` turns the whole song up or down.
+function tune({ bpm, seconds, melody, gain = () => 1, rate = 22050 }) {
+  const out = new Float32Array(Math.floor(seconds * rate));
+  let seed = 11;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+  const add = (t, len, fn) => {
+    const s0 = Math.round(t * rate), g = gain(t);
+    for (let i = 0; i < len * rate && s0 + i < out.length; i++) out[s0 + i] += g * fn(i / rate);
+  };
+  const beat = 60 / bpm, drums = [], notes = [];
+  for (let b = 0; 0.3 + (b + 1) * beat < seconds - 0.5; b++) {
+    const t = 0.3 + b * beat;
+    drums.push(t);
+    if (b % 2) add(t, 0.2, (x) => 0.3 * rand() * Math.exp(-x * 25));
+    else add(t, 0.3, (x) => 0.5 * Math.sin(2 * Math.PI * (55 * x + 3 * (1 - Math.exp(-x * 30)))) * Math.exp(-x * 12));
+    const off = melody(b);
+    if (off == null) continue;
+    notes.push(t + off * beat);
+    const f = [262, 294, 330, 392, 440, 523][b % 6];
+    add(t + off * beat, 0.22, (x) => {
+      let v = 0;
+      for (let h = 1; h < 7; h++) v += Math.sin(2 * Math.PI * f * h * x) / h;
+      return 0.35 * v * Math.min(1, x / 0.004) * Math.exp(-x * 7);
+    });
+  }
+  return { samples: out, drums, notes, rate };
+}
+
+const covered = (hits, notes) => hits.filter((h) => notes.some((n) => Math.abs(n.time - h) < 0.045)).length / hits.length;
+
+test('an off-beat melody gets notes, even with a drum on every beat', () => {
+  const song = tune({ bpm: 124, seconds: 30, melody: (b) => (b % 4 === 3 ? null : 0.5) });
+  const { difficulties } = chartOf(song.samples, song.rate);
+  for (const d of ['hard', 'expert']) {
+    const got = covered(song.notes, difficulties[d]);
+    assert.ok(got > 0.8, `${d}: ${got} of the melody has notes`);
+  }
+  // Medium has room for about half of these hits, and the snares are as strong as the melody,
+  // so it plays some of each. The melody has to come first.
+  const melody = covered(song.notes, difficulties.medium), drums = covered(song.drums, difficulties.medium);
+  assert.ok(melody > 0.5 && melody > drums, `medium: ${melody} of the melody, ${drums} of the drums`);
+});
+
+test('a quiet verse gets about as many notes as the loud parts', () => {
+  const quiet = (t) => t > 12 && t < 26;
+  const song = tune({ bpm: 104, seconds: 38, melody: (b) => (b % 4 === 1 ? 0.5 : null), gain: (t) => (quiet(t) ? 0.12 : 1) });
+  const { difficulties } = chartOf(song.samples, song.rate);
+  for (const d of ['medium', 'hard', 'expert']) {
+    const inQuiet = difficulties[d].filter((n) => quiet(n.time)).length / 14;
+    const inLoud = difficulties[d].filter((n) => !quiet(n.time)).length / 24;
+    assert.ok(inQuiet > 0.6 * inLoud, `${d}: ${inQuiet.toFixed(2)}/s quiet, ${inLoud.toFixed(2)}/s loud`);
+  }
+});
+
+test('notes keep their minimum spacing, also on fast songs', () => {
+  for (const bpm of [100, 174]) {
+    // two strong beats in a row, then two weaker ones; the beats are given so the tempo is exact
+    const song = tune({ bpm, seconds: 25, melody: (b) => (b % 4 < 2 ? 0 : null) });
+    const chart = buildCharts(spectralFlux(song.samples, song.rate), song.drums);
+    for (const [d, cfg] of Object.entries(DIFFS)) {
+      const times = [...new Set(chart.difficulties[d].map((n) => n.time))];
+      const least = Math.max(cfg.minSec, cfg.gap * (60 / chart.bpm));
+      const gaps = times.slice(1).map((t, i) => t - times[i]);
+      assert.ok(Math.min(...gaps) > least * 0.95, `${d} at ${bpm} BPM: ${Math.min(...gaps).toFixed(3)} s apart, wants ${least.toFixed(3)}`);
+    }
+  }
 });

@@ -190,6 +190,8 @@ button.small:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(var(-
 }
 
 .seg.two { grid-template-columns: repeat(2, 1fr); }
+.seg.five { grid-template-columns: repeat(5, 1fr); }
+.seg.five button { padding: 10px 6px; text-transform: none; }
 /* Paste a link, and the steps to get it playing */
 .link-form { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: stretch; }
 .link-form input {
@@ -374,4 +376,6 @@ kbd {
 .theme-dots i:nth-child(3) { background: var(--indigo); }
 @media (max-width: 560px) {
   .row, .link-form { grid-template-columns: minmax(0, 1fr); }
+  .seg.five { grid-template-columns: repeat(3, 1fr); }
+  .seg.five button:first-child { grid-column: span 2; }
 }

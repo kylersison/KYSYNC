@@ -3,3 +3,11 @@ dist/
 .DS_Store
 *.log
 .env
+
+# machine learning: downloaded charts, features, environments and training runs stay local
+ml/data/
+ml/runs/
+ml/.venv/
+__pycache__/
+# the trained model is private: never commit or deploy it
+public/model/

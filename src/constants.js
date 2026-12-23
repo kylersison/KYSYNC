@@ -26,6 +26,12 @@ export const MAX_MULT = 4;
 
 export const DIFFICULTY_ORDER = ['easy', 'medium', 'hard', 'expert'];
 
+// What you can play. Single instruments need the trained model (src/ml/).
+export const INSTRUMENTS = { full: 'Full song', vocals: 'Vocals', lead: 'Lead', bass: 'Bass', drums: 'Drums' };
+
+/** The part of a chart to play: `difficulties` is the full song, `parts` the instruments, if any. */
+export const chartFor = (chart, instrument) => chart.parts?.[instrument] ?? chart.difficulties;
+
 // Seconds of silence before the song starts, so the first notes can scroll in.
 export const LEAD_IN = 2.0;
 

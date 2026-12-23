@@ -15,6 +15,8 @@ const stuckHint = (spotify) => `No sound yet. Press play in the player window. $
 
 export function initLinkPlay(game) {
   const player = new LivePlayer(game.engine);
+  player.onModel = (ready) => game.setModel(ready);
+  player.prepare();
   let live = null;   // the song being set up or played
   let error = '';
   let waitingSince = 0;

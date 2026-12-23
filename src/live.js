@@ -7,6 +7,7 @@
 // window's tab once. Sharing survives moving that window to the next song.
 
 import workletUrl from './live.worklet.js?url&no-inline';
+import { DIFFICULTY_ORDER, INSTRUMENTS, chartFor } from './constants.js';
 
 const SOUND = 0.001;
 const END_QUIET = 1.5;        // this much silence ends a song…
@@ -26,6 +27,24 @@ export class LivePlayer {
     this.leftOpen = false;    // the last song's window is still open and out of our reach
     this.onDisconnect = null;
     this.onMessage = null;    // set by the song being recorded
+    this.onModel = () => {};  // (whether there's a trained model)
+    this.worker = null;       // charting worker for the next song
+  }
+
+  /** Start a charting worker for the next song, so its model is loaded by the time it's needed. */
+  prepare() {
+    const worker = new Worker(new URL('./live.worker.js', import.meta.url), { type: 'module' });
+    worker.addEventListener('message', ({ data }) => { if (data.type === 'model') this.onModel(data.ready); });
+    worker.addEventListener('error', () => { if (this.worker === worker) this.worker = null; });
+    this.worker = worker;
+  }
+
+  /** Hand over the charting worker. Each song has its own, and ends it. */
+  takeWorker() {
+    if (!this.worker) this.prepare();
+    const { worker } = this;
+    this.worker = null;
+    return worker;
   }
 
   get connected() {
@@ -115,6 +134,8 @@ export class LivePlayer {
 
 // ---------- one song ----------
 
+const noNotes = () => Object.fromEntries(DIFFICULTY_ORDER.map((d) => [d, []]));
+
 /** A song being recorded and charted while it plays. `song` is what the game plays. */
 export class LiveSong {
   constructor(player, link) {
@@ -133,7 +154,8 @@ export class LiveSong {
       live: this,
       chart: {
         title: `${link.service} song`, artist: link.service, bpm: 120, offset: 0,
-        difficulties: { easy: [], medium: [], hard: [], expert: [] }, beats: [], barPhase: 0,
+        difficulties: noNotes(), beats: [], barPhase: 0,
+        parts: Object.fromEntries(Object.keys(INSTRUMENTS).filter((i) => i !== 'full').map((i) => [i, noNotes()])),
       },
     };
   }
@@ -150,7 +172,7 @@ export class LiveSong {
   record(needQuiet) {
     const rate = this.player.engine.ctx.sampleRate;
     this.worker?.terminate(); // connecting again before the song started
-    this.worker = new Worker(new URL('./live.worker.js', import.meta.url), { type: 'module' });
+    this.worker = this.player.takeWorker();
     this.worker.onmessage = ({ data }) => this._onChart(data);
     this.worker.onerror = (e) => this.onError(new Error(e.message || 'the charting worker could not start'));
     this.worker.postMessage({ rate });
@@ -188,7 +210,7 @@ export class LiveSong {
       if (!c.beats.length) c.barPhase = chart.barPhase;
       c.bpm = chart.bpm;
       c.beats.push(...chart.beats);
-      for (const d in c.difficulties) c.difficulties[d].push(...chart.difficulties[d]);
+      for (const i in INSTRUMENTS) for (const d of DIFFICULTY_ORDER) chartFor(c, i)[d].push(...chartFor(chart, i)[d]);
       this.onNotes(chart);
     }
     if (type === 'finished') {
